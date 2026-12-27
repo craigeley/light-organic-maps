@@ -50,6 +50,14 @@ that the release tag matches `versionName`, before publishing with
 those environment variables fall back to the public development key and are for
 development only.
 
+- Release 0.1.6: GitHub Actions run `52063235534` built and signed
+  `light-organic-maps-0.1.6.apk` (130,802,894 bytes, SHA-256
+  `e7ee14b96612814d4dd8e65becad87541b9210499c11c17a198240298cfc80c1`)
+  for `dev.jbrio.lightmaps` versionCode 7 / versionName 0.1.6. The workflow
+  verified the v3 signer SHA-256 against `LIGHTMAPS_SIGNER_SHA256`, checked the
+  package metadata against `tool/lighttool.toml` and the tag, and published
+  the APK with `.github/release-notes/0.1.6.md`. The signer is
+  `CN=Light Organic Maps Release, OU=Light Organic Maps, O=Light Organic Maps, C=US`.
 - Release 0.1.5: GitHub Actions run `51887433776` built the APK with the
   `LIGHTMAPS_*` signing secrets, verified the v3 signer certificate SHA-256
   against `LIGHTMAPS_SIGNER_SHA256` and the package metadata
