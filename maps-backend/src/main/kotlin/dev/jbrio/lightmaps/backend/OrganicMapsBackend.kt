@@ -132,7 +132,7 @@ object OrganicMapsBackend {
         override fun updateSnapshot(transform: (MapsSnapshot) -> MapsSnapshot) {
             _state.update(transform)
         }
-        override fun hasCarProjector(): Boolean = carProjection.hasProjector
+        override fun isCarProjecting(): Boolean = carProjection.isProjecting
         override fun pulseCarProjector() = carProjection.pulse()
     })
 

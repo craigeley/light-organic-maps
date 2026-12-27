@@ -245,6 +245,13 @@ SDK debug dependencies. The 32-bit x86 and ARM slices are excluded in
   tests; 0 failures). Live device validation of guidance timing, failure
   cleanup, offline search and the first-fix retry remains outstanding before
   the next release.
+- Low-priority follow-up: `OfflineMapsScreen` now uses a lazy list with stable
+  keys for downloaded regions and search results, so off-screen region rows
+  are not composed. A failed missing-maps batch download re-syncs the displayed
+  statuses from the map manager. Map-tone updates use the car palette only
+  while a car projector is actively wanted, not merely when an inactive
+  projector object remains during navigation. Backend/tool tests and lint
+  passed again (92 tests; 0 failures). No device build was run.
 
 ## Manifest and APK contents
 

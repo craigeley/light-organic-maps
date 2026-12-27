@@ -183,7 +183,10 @@ internal class OfflineRegionController(private val host: OfflineRegionHost) {
             )
         }
         runCatching { MapManager.startDownload(route.missingMaps.toTypedArray(), false) }
-            .onFailure { Log.w(TAG, "Could not download missing maps: ${it.message}") }
+            .onFailure {
+                Log.w(TAG, "Could not download missing maps: ${it.message}")
+                refreshRegionMatches()
+            }
     }
 
     fun cancelRegionDownload(regionId: String) {

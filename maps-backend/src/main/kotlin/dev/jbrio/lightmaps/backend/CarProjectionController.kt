@@ -52,6 +52,7 @@ internal class CarProjectionController(private val host: CarProjectionHost) {
 
     val isWanted: Boolean get() = wanted
     val hasProjector: Boolean get() = projector != null
+    val isProjecting: Boolean get() = wanted && projector != null
 
     /** Light Car opened the Maps page: start rendering frames for the car screen. */
     fun startProjection() {

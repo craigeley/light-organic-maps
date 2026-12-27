@@ -8,7 +8,7 @@ import app.organicmaps.sdk.MapStyle
 internal interface MapStyleHost {
     fun snapshot(): MapsSnapshot
     fun updateSnapshot(transform: (MapsSnapshot) -> MapsSnapshot)
-    fun hasCarProjector(): Boolean
+    fun isCarProjecting(): Boolean
     fun pulseCarProjector()
 }
 
@@ -29,7 +29,7 @@ internal class MapStyleController(private val host: MapStyleHost) {
     fun setTone(tone: MapTone) {
         if (host.snapshot().mapTone == tone) return
         host.updateSnapshot { it.copy(mapTone = tone) }
-        apply(if (host.hasCarProjector()) styleForCar(tone) else styleFor(tone))
+        apply(if (host.isCarProjecting()) styleForCar(tone) else styleFor(tone))
         host.pulseCarProjector()
     }
 

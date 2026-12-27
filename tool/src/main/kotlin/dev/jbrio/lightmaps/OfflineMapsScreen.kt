@@ -8,8 +8,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -92,16 +94,19 @@ class OfflineMapsScreen(sealedActivity: SealedLightActivity) : SimpleLightScreen
                     ),
                     centerTitle = if (inSearch) "Regions" else "Offline maps",
                 )
-                Column(
+                LazyColumn(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth()
-                        .verticalScroll(rememberScrollState())
                         .padding(horizontal = 1f.gridUnitsAsDp()),
                 ) {
-                    Spacer(Modifier.height(0.25f.verticalGridUnitsAsDp()))
+                    item(key = "top-space") {
+                        Spacer(Modifier.height(0.25f.verticalGridUnitsAsDp()))
+                    }
                     if (inSearch) RegionResults(offline) else DownloadedRegions(offline)
-                    Spacer(Modifier.height(0.8f.verticalGridUnitsAsDp()))
+                    item(key = "bottom-space") {
+                        Spacer(Modifier.height(0.8f.verticalGridUnitsAsDp()))
+                    }
                 }
             }
         }
@@ -111,17 +116,18 @@ class OfflineMapsScreen(sealedActivity: SealedLightActivity) : SimpleLightScreen
 private fun isSearching(offline: OfflineState): Boolean =
     offline.query.isNotBlank() || offline.searching || offline.searched || offline.matches.isNotEmpty()
 
-@Composable
-private fun DownloadedRegions(offline: OfflineState) {
+private fun LazyListScope.DownloadedRegions(offline: OfflineState) {
     if (offline.downloaded.isEmpty()) {
-        LightText(
-            text = "No regions downloaded",
-            variant = LightTextVariant.Paragraph,
-            lighten = true,
-        )
+        item(key = "downloaded-empty") {
+            LightText(
+                text = "No regions downloaded",
+                variant = LightTextVariant.Paragraph,
+                lighten = true,
+            )
+        }
         return
     }
-    offline.downloaded.forEach { region ->
+    items(offline.downloaded, key = { region -> region.id }) { region ->
         DownloadedRegionRow(region)
     }
 }
@@ -147,37 +153,47 @@ private fun DownloadedRegionRow(region: OfflineRegion) {
     )
 }
 
-@Composable
-private fun RegionResults(offline: OfflineState) {
+private fun LazyListScope.RegionResults(offline: OfflineState) {
     if (offline.query.isNotBlank()) {
-        LightText(
-            text = "“${offline.query}”",
-            variant = LightTextVariant.Heading,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-        )
+        item(key = "region-query") {
+            LightText(
+                text = "“${offline.query}”",
+                variant = LightTextVariant.Heading,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
     if (offline.searching) {
-        LightText(
-            text = "loading...",
-            variant = if (offline.matches.isEmpty()) LightTextVariant.Heading else LightTextVariant.Detail,
-            lighten = offline.matches.isNotEmpty(),
-            modifier = Modifier.padding(top = 0.25f.verticalGridUnitsAsDp()),
-        )
+        item(key = "region-loading") {
+            LightText(
+                text = "loading...",
+                variant = if (offline.matches.isEmpty()) LightTextVariant.Heading else LightTextVariant.Detail,
+                lighten = offline.matches.isNotEmpty(),
+                modifier = Modifier.padding(top = 0.25f.verticalGridUnitsAsDp()),
+            )
+        }
     }
     if (offline.matches.isEmpty()) {
         if (offline.searched && !offline.searching) {
-            LightText(
-                text = "No regions found",
-                variant = LightTextVariant.Paragraph,
-                lighten = true,
-                modifier = Modifier.padding(top = 0.3f.verticalGridUnitsAsDp()),
-            )
+            item(key = "region-empty") {
+                LightText(
+                    text = "No regions found",
+                    variant = LightTextVariant.Paragraph,
+                    lighten = true,
+                    modifier = Modifier.padding(top = 0.3f.verticalGridUnitsAsDp()),
+                )
+            }
         }
         return
     }
-    Spacer(Modifier.height(0.35f.verticalGridUnitsAsDp()))
-    offline.matches.forEach { region ->
+    item(key = "region-results-space") {
+        Spacer(Modifier.height(0.35f.verticalGridUnitsAsDp()))
+    }
+    itemsIndexed(
+        items = offline.matches,
+        key = { index, region -> "${region.id}:$index" },
+    ) { _, region ->
         RegionResultRow(region)
     }
 }
