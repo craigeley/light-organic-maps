@@ -52,6 +52,14 @@ that the release tag matches `versionName`, before publishing with
 those environment variables fall back to the public development key and are for
 development only.
 
+- Release 0.1.7: GitHub Actions run `52065884677` built and signed
+  `light-organic-maps-0.1.7.apk` (130,802,894 bytes, SHA-256
+  `54aa1c549d3bd0c370f8c13e32b08b8419f95945680373cf047dc6d06cc768cd`)
+  for `dev.jbrio.lightmaps` versionCode 8 / versionName 0.1.7. The workflow
+  verified the v3 signer SHA-256 against `LIGHTMAPS_SIGNER_SHA256`, checked
+  package metadata against `tool/lighttool.toml` and the tag, and published
+  with `.github/release-notes/0.1.7.md`. The signer is
+  `CN=Light Organic Maps Release, OU=Light Organic Maps, O=Light Organic Maps, C=US`.
 - Release 0.1.6: GitHub Actions run `52063235534` built and signed
   `light-organic-maps-0.1.6.apk` (130,802,894 bytes, SHA-256
   `e7ee14b96612814d4dd8e65becad87541b9210499c11c17a198240298cfc80c1`)
@@ -218,7 +226,7 @@ SDK debug dependencies. The 32-bit x86 and ARM slices are excluded in
   planning error carries a dedicated location hint when retries exhaust.
 - Backend/tool tests and lint passed after this fix (92 tests);
   `RoutePositionRetryTest` covers the retry policy. Live device verification of
-  the first-fix flow is still needed; this fix is on `main` after release 0.1.6.
+  the first-fix flow is still needed; this fix shipped in release 0.1.7.
 
 ### Post-0.1.6 audit follow-up
 
@@ -243,8 +251,8 @@ SDK debug dependencies. The 32-bit x86 and ARM slices are excluded in
   reply cannot overwrite the route's required maps.
 - Backend/tool unit tests and lint passed after these edits (92 backend/tool
   tests; 0 failures). Live device validation of guidance timing, failure
-  cleanup, offline search and the first-fix retry remains outstanding before
-  the next release.
+  cleanup, offline search and the first-fix retry remains outstanding for
+  device validation after release 0.1.7.
 - Low-priority follow-up: `OfflineMapsScreen` now uses a lazy list with stable
   keys for downloaded regions and search results, so off-screen region rows
   are not composed. A failed missing-maps batch download re-syncs the displayed
