@@ -10,8 +10,8 @@ $env:JAVA_HOME = 'C:\Program Files\Eclipse Adoptium\jdk-21.0.11.10-hotspot'
 .\gradlew.bat :sdk:client:testDebugUnitTest :maps-backend:testDebugUnitTest :tool:testDebugUnitTest :tool:assembleDebug
 ```
 
-Result: `BUILD SUCCESSFUL`, 208 tests, 0 failures or errors (`sdk:client` 121,
-`maps-backend` 64, `tool` 23).
+Result: `BUILD SUCCESSFUL`, 213 tests, 0 failures or errors (`sdk:client` 121,
+`maps-backend` 69, `tool` 23).
 
 | Suite | Tests | What it covers |
 | --- | --- | --- |
@@ -19,6 +19,8 @@ Result: `BUILD SUCCESSFUL`, 208 tests, 0 failures or errors (`sdk:client` 121,
 | `MapsStateSplitTest` (`maps-backend`) | 5 | Narrow snapshot slices carry their fields, and location, guidance, preference, projection or projection-error updates leave unrelated slices unchanged |
 | `CarMapProjectorStatsTest` (`maps-backend`) | 2 | Projection frame/byte/rate/viewport counters, summary output, active-time accumulation and reset between runs |
 | `CarMapPacingTest` (`maps-backend`) | 5 | Navigation, gesture, live-follow and idle frame pacing, pulse deadlines, and the idle-pause grace period for projected map frames |
+| `NavigationGuidancePacingTest` (`maps-backend`) | 2 | Fresh location fixes suppress fallback polling; stalled fixes allow it at the interval |
+| `RoutePositionRetryTest` (`maps-backend`) | 3 | Transient `NO_POSITION` retry eligibility, non-position errors and the attempt limit |
 | `CarMapInputPolicyTest` (`maps-backend`) | 3 | Bounds, non-finite checks and minimum-size checks for Light Car map scroll, scale and viewport input |
 | `PlaceCodecTest` (`maps-backend`) | 5 | Versioned favorites/recents encode/decode, arbitrary text, limits, legacy unversioned data, corrupt lines and empty places |
 | `PlaceCollectionsTest` (`maps-backend`) | 4 | Favorite toggle/trim, recent ordering/deduplication and recent cycling |
@@ -164,7 +166,7 @@ SDK debug dependencies. The 32-bit x86 and ARM slices are excluded in
   JPEG encoding without logging map content or location.
 - Post-change verification: `:maps-backend:testDebugUnitTest`,
   `:tool:testDebugUnitTest`, `:maps-backend:lintDebug` and `:tool:lintDebug`
-  succeeded (87 JVM tests across the backend and tool suites; 208 with the
+  succeeded (92 JVM tests across the backend and tool suites; 213 with the
   client suite). No release build was run.
 - Still requires device profiling before further tuning: compare phone CPU/GPU
   and power with the route form open versus the visible map; capture projected
@@ -199,6 +201,24 @@ SDK debug dependencies. The 32-bit x86 and ARM slices are excluded in
   `:tool:testDebugUnitTest`, `:maps-backend:lintDebug` and `:tool:lintDebug`
   completed successfully. No release build was run. The live projected-frame,
   idle CPU, navigation cadence and cross-aspect checks remain outstanding.
+
+### First-fix route race
+
+- A user screenshot showed a selected destination with "Your location is not
+  available yet" and the generic downloaded-region hint. The route builder
+  returns `ResultCodes.NO_POSITION` when Organic Maps' native
+  `MyPositionMark` has no position. `LocationHelper` notifies app listeners
+  before calling `LocationState.nativeLocationUpdated`, so preparing a pending
+  route from the first location-listener callback asked the native router to
+  build before the fix reached the engine.
+- `RouteController` now posts pending-route preparation after the location
+  callback unwinds, retries only `NO_POSITION` for up to 16 attempts at 250 ms
+  while a fix exists, and keeps the route screen in its building state with
+  "Finding your location…" during retries. Other errors are not retried. The
+  planning error carries a dedicated location hint when retries exhaust.
+- Backend/tool tests and lint passed after this fix (92 tests);
+  `RoutePositionRetryTest` covers the retry policy. Live device verification of
+  the first-fix flow is still needed; this fix is on `main` after release 0.1.6.
 
 ## Manifest and APK contents
 

@@ -132,6 +132,8 @@ sealed interface RouteState {
         val progress: Int = 0,
         val summary: RouteSummary? = null,
         val message: String = "",
+        /** Optional second line for a build error; blank uses the maps hint. */
+        val errorHint: String = "",
         val missingMaps: List<String> = emptyList(),
         /** Complete turn list captured from the native router for the steps page. */
         val steps: List<RouteInstruction> = emptyList(),

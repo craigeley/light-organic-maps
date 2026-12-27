@@ -284,7 +284,9 @@ internal fun ColumnScope.RouteTextView(
                         variant = LightTextVariant.Copy,
                     )
                     LightText(
-                        text = "Check that your region is downloaded, then try again.",
+                        text = route.errorHint.ifBlank {
+                            "Check that your region is downloaded, then try again."
+                        },
                         variant = LightTextVariant.Paragraph,
                         lighten = true,
                         modifier = Modifier.padding(top = 0.25f.verticalGridUnitsAsDp()),

@@ -44,6 +44,27 @@ internal class RouteController(private val host: RouteHost) {
     private var currentRouteProfile = RouteProfile.Car
     private var attachedRoutingHost = false
     private var lastLocationFixAtMs = 0L
+    private var positionRetries = 0
+    private var positionRetryToken = -1
+
+    private val pendingRouteStart = Runnable {
+        val destination = pendingRoute ?: return@Runnable
+        if (host.snapshot().myPosition == null) return@Runnable
+        pendingRoute = null
+        if (host.snapshot().isNavigating) return@Runnable
+        prepareRoute(destination, pendingProfile, pendingAutoStart)
+    }
+
+    private val positionRetryRunnable = object : Runnable {
+        override fun run() {
+            if (positionRetryToken != routeGeneration) return
+            positionRetryToken = -1
+            if (host.snapshot().isNavigating) return
+            val route = host.snapshot().route as? RouteState.Planning ?: return
+            if (route.phase != PlanningPhase.Building) return
+            prepareRoute(route.destination, route.profile, pendingAutoStart)
+        }
+    }
 
     private val navigationRefreshPoll = object : Runnable {
         override fun run() {
@@ -93,6 +114,8 @@ internal class RouteController(private val host: RouteHost) {
 
         override fun onBuiltRoute() {
             if (stepProbe.isActive) return
+            positionRetries = 0
+            cancelPositionRetry()
             val token = routeGeneration
             val route = host.snapshot().route as? RouteState.Planning ?: return
             if (route.profile == RouteProfile.Transit) {
@@ -159,6 +182,9 @@ internal class RouteController(private val host: RouteHost) {
         }
 
         override fun onCommonBuildError(lastResultCode: Int, lastMissingMaps: Array<String>) {
+            if (lastResultCode == ResultCodes.NO_POSITION && schedulePositionRetry()) return
+            positionRetries = 0
+            cancelPositionRetry()
             val missing = lastMissingMaps.filter { it.isNotBlank() }
             val phase = if (lastResultCode == ResultCodes.NEED_MORE_MAPS || missing.isNotEmpty()) {
                 PlanningPhase.NeedsMaps
@@ -175,6 +201,11 @@ internal class RouteController(private val host: RouteHost) {
                             summary = null,
                             message = message,
                             missingMaps = missing,
+                            errorHint = if (lastResultCode == ResultCodes.NO_POSITION) {
+                                "Wait for a location fix, then try again."
+                            } else {
+                                ""
+                            },
                         ),
                         notice = null,
                     )
@@ -204,6 +235,42 @@ internal class RouteController(private val host: RouteHost) {
         }
     }
 
+    private fun cancelPositionRetry() {
+        mainHandler.removeCallbacks(positionRetryRunnable)
+        positionRetryToken = -1
+    }
+
+    private fun schedulePositionRetry(): Boolean {
+        val snapshot = host.snapshot()
+        if (!RoutePositionRetry.shouldRetry(
+                isNoPosition = true,
+                attempts = positionRetries,
+                hasLocation = snapshot.myPosition != null,
+            )
+        ) return false
+        val route = snapshot.route as? RouteState.Planning ?: return false
+        if (route.phase != PlanningPhase.Building) return false
+        positionRetries += 1
+        positionRetryToken = routeGeneration
+        host.updateSnapshot { current ->
+            val currentRoute = current.route as? RouteState.Planning ?: return@updateSnapshot current
+            if (currentRoute.phase != PlanningPhase.Building) return@updateSnapshot current
+            current.copy(
+                route = currentRoute.copy(
+                    phase = PlanningPhase.Building,
+                    progress = 0,
+                    message = "",
+                    missingMaps = emptyList(),
+                    errorHint = "",
+                ),
+                notice = "Finding your location…",
+            )
+        }
+        mainHandler.removeCallbacks(positionRetryRunnable)
+        mainHandler.postDelayed(positionRetryRunnable, RoutePositionRetry.DELAY_MS)
+        return true
+    }
+
     fun attach() {
         if (attachedRoutingHost) return
         RoutingController.get().attach(routingHost)
@@ -223,12 +290,18 @@ internal class RouteController(private val host: RouteHost) {
     fun clearPendingRoute() {
         pendingRoute = null
         pendingAutoStart = false
+        positionRetries = 0
+        mainHandler.removeCallbacks(pendingRouteStart)
+        cancelPositionRetry()
     }
 
     /** Plans a route from the current position to [destination]; waits for a fix if needed. */
     fun requestRoute(destination: LightPlace, profile: RouteProfile = RouteProfile.Car, autoStart: Boolean = false) {
         val snapshot = host.snapshot()
         if (snapshot.isNavigating) return
+        positionRetries = 0
+        mainHandler.removeCallbacks(pendingRouteStart)
+        cancelPositionRetry()
         if (!snapshot.backendReady) {
             host.updateSnapshot { it.copy(notice = "Maps are still loading") }
             return
@@ -261,6 +334,8 @@ internal class RouteController(private val host: RouteHost) {
 
     private fun prepareRoute(destination: LightPlace, profile: RouteProfile, autoStart: Boolean) {
         val position = host.snapshot().myPosition ?: return
+        mainHandler.removeCallbacks(pendingRouteStart)
+        cancelPositionRetry()
         val interruptedProbe = stepProbe.isActive
         currentRouteProfile = profile
         pendingAutoStart = autoStart && profile != RouteProfile.Transit
@@ -325,6 +400,9 @@ internal class RouteController(private val host: RouteHost) {
     fun cancelPlanning() {
         pendingRoute = null
         pendingAutoStart = false
+        positionRetries = 0
+        mainHandler.removeCallbacks(pendingRouteStart)
+        cancelPositionRetry()
         if (!stepProbe.isActive) {
             runCatching { RoutingController.get().cancel() }
             return
@@ -342,6 +420,9 @@ internal class RouteController(private val host: RouteHost) {
     fun clearRoute() {
         pendingRoute = null
         pendingAutoStart = false
+        positionRetries = 0
+        mainHandler.removeCallbacks(pendingRouteStart)
+        cancelPositionRetry()
         routeGeneration += 1
         val wasProbing = stepProbe.isActive
         stepProbe.resetRoute()
@@ -377,6 +458,8 @@ internal class RouteController(private val host: RouteHost) {
     fun setRouteProfile(profile: RouteProfile) {
         val route = host.snapshot().route as? RouteState.Planning ?: return
         if (route.profile == profile) return
+        positionRetries = 0
+        cancelPositionRetry()
         currentRouteProfile = profile
         if (stepProbe.isActive) {
             // The controller is temporarily navigating for the probe; a new
@@ -394,6 +477,7 @@ internal class RouteController(private val host: RouteHost) {
                     progress = 0,
                     summary = null,
                     message = "",
+                    errorHint = "",
                     missingMaps = emptyList(),
                     steps = emptyList(),
                     transitLegs = emptyList(),
@@ -445,6 +529,8 @@ internal class RouteController(private val host: RouteHost) {
     }
 
     private fun finishNavigation(notice: String?) {
+        cancelPositionRetry()
+        positionRetries = 0
         mainHandler.removeCallbacks(navigationRefreshPoll)
         if (notice != "You have arrived") host.stopVoiceGuidance()
         host.updateSnapshot { snapshot ->
@@ -485,6 +571,7 @@ internal class RouteController(private val host: RouteHost) {
                         progress = 100,
                         summary = summary,
                         message = "",
+                        errorHint = "",
                         missingMaps = emptyList(),
                         steps = if (isTransit) emptyList() else stepProbe.routeSteps,
                         transitLegs = transitLegs,
@@ -510,10 +597,12 @@ internal class RouteController(private val host: RouteHost) {
 
     /** Called after each location fix to resume waiting routes and refresh guidance. */
     fun onLocationFix() {
-        val waitingFor = pendingRoute
-        if (waitingFor != null) {
-            pendingRoute = null
-            prepareRoute(waitingFor, pendingProfile, pendingAutoStart)
+        if (pendingRoute != null) {
+            // LocationHelper notifies listeners before passing the fix to the
+            // native engine. Post the start so Android's main loop can deliver
+            // the native location update first.
+            mainHandler.removeCallbacks(pendingRouteStart)
+            mainHandler.post(pendingRouteStart)
         }
         if (host.snapshot().isNavigating) lastLocationFixAtMs = SystemClock.uptimeMillis()
         if (host.snapshot().isNavigating) host.speakGuidance()
