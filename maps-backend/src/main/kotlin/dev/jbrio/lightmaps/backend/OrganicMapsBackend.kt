@@ -81,7 +81,10 @@ object OrganicMapsBackend {
             this@OrganicMapsBackend.zoomTo(lat, lon, zoom)
         override fun onLocationFix(point: LatLon, moving: Boolean) {
             carProjection.followForLocation(point, moving)
-            routeController.onLocationFix()
+            // LocationHelper notifies listeners before passing the fix to the
+            // native engine. Refresh guidance after that native update.
+            mainHandler.removeCallbacks(locationFixHandler)
+            mainHandler.post(locationFixHandler)
         }
     })
 
@@ -112,6 +115,8 @@ object OrganicMapsBackend {
             }
         }
     })
+
+    private val locationFixHandler = Runnable { routeController.onLocationFix() }
 
     private val offlineRegions: OfflineRegionController = OfflineRegionController(object : OfflineRegionHost {
         override fun appContext(): Context? = context

@@ -358,7 +358,7 @@ internal class CarMapProjector(
             // Let the dismissed Presentation's surface finish tearing down
             // before the ImageReader surface is attached to the engine.
             mainHandler.postDelayed({
-                if (closed.get() || publishedFrames.get() > 0) return@postDelayed
+                if (closed.get() || !active.get() || publishedFrames.get() > 0) return@postDelayed
                 val current = OrganicMapsBackend.organicMapsInstance() ?: return@postDelayed
                 runCatching { startRawMap(current) }
                     .onFailure {

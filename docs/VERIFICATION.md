@@ -220,6 +220,32 @@ SDK debug dependencies. The 32-bit x86 and ARM slices are excluded in
   `RoutePositionRetryTest` covers the retry policy. Live device verification of
   the first-fix flow is still needed; this fix is on `main` after release 0.1.6.
 
+### Post-0.1.6 audit follow-up
+
+- **Guidance after native location delivery:** `LocationHelper` notifies
+  listeners before the native engine receives a fix. Route/guidance refresh and
+  voice-notification generation are now coalesced onto a posted main-thread run
+  after the current location callback, so they read the native position from
+  the new fix instead of the previous one.
+- **Car projection failure cleanup:** a failed projector now clears the
+  projection request before stopping its resources and updates the background
+  service. A failure no longer leaves the car foreground service and wake lock
+  running when neither navigation nor a working projection needs them. The
+  next `project_start` creates a fresh projector.
+- **Projector fallback activity guard:** the delayed direct-surface fallback
+  checks that projection is still active before replacing a failed
+  Presentation. Leaving the car map page during the handoff no longer starts a
+  new map surface in the background.
+- **Offline region search robustness:** region search now has the same 7-second
+  fallback timeout as place search (showing partial/empty results instead of a
+  permanent loading state). Clearing the query clears the timeout and timestamp,
+  and the missing-maps list resets the search timestamp so an older region
+  reply cannot overwrite the route's required maps.
+- Backend/tool unit tests and lint passed after these edits (92 backend/tool
+  tests; 0 failures). Live device validation of guidance timing, failure
+  cleanup, offline search and the first-fix retry remains outstanding before
+  the next release.
+
 ## Manifest and APK contents
 
 Check the generated Light Car endpoint in the built APK:

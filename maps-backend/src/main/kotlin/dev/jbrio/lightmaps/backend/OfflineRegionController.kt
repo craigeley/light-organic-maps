@@ -1,6 +1,8 @@
 package dev.jbrio.lightmaps.backend
 
 import android.content.Context
+import android.os.Handler
+import android.os.Looper
 import android.util.Log
 import app.organicmaps.sdk.downloader.CountryItem
 import app.organicmaps.sdk.downloader.MapManager
@@ -22,11 +24,14 @@ internal interface OfflineRegionHost {
  * backend.
  */
 internal class OfflineRegionController(private val host: OfflineRegionHost) {
+    private val handler = Handler(Looper.getMainLooper())
     private var regionTimestamp = 0L
     private var storageSlot = -1
+    private var timeout: Runnable? = null
 
     val mapSearchListener = MapSearchListener { results, timestamp, isLast ->
         if (timestamp == regionTimestamp) {
+            if (isLast) cancelSearchTimeout()
             val options = results.map { result ->
                 val item = CountryItem.fill(result.countryId())
                 optionFor(result.countryId(), result.matchedString(), item)
@@ -87,9 +92,7 @@ internal class OfflineRegionController(private val host: OfflineRegionHost) {
     fun searchRegions(query: String) {
         val text = query.trim()
         if (text.isEmpty()) {
-            host.updateSnapshot {
-                it.copy(offline = it.offline.copy(query = "", matches = emptyList(), searching = false, searched = false))
-            }
+            clearRegionSearch()
             return
         }
         val appContext = host.appContext() ?: return
@@ -97,20 +100,45 @@ internal class OfflineRegionController(private val host: OfflineRegionHost) {
             host.updateSnapshot { it.copy(notice = "Maps are still loading") }
             return
         }
+        cancelSearchTimeout()
         regionTimestamp = nextTimestamp(regionTimestamp)
+        val requestId = regionTimestamp
         host.updateSnapshot {
             it.copy(
                 offline = it.offline.copy(query = text, matches = emptyList(), searching = true, searched = false),
             )
         }
         SearchEngine.searchMaps(appContext, text, regionTimestamp)
+        val runnable = object : Runnable {
+            override fun run() {
+                if (timeout !== this) return
+                timeout = null
+                if (requestId == regionTimestamp && host.snapshot().offline.searching) {
+                    Log.w(TAG, "Region search timed out")
+                    host.updateSnapshot { snapshot ->
+                        val offline = snapshot.offline
+                        if (!offline.searching) snapshot else snapshot.copy(
+                            offline = offline.copy(searching = false, searched = true),
+                        )
+                    }
+                }
+            }
+        }
+        timeout = runnable
+        handler.postDelayed(runnable, REGION_SEARCH_TIMEOUT_MS)
     }
 
     fun clearRegionSearch() {
+        cancelSearchTimeout()
         regionTimestamp = 0L
         host.updateSnapshot {
             it.copy(offline = it.offline.copy(query = "", matches = emptyList(), searching = false, searched = false))
         }
+    }
+
+    private fun cancelSearchTimeout() {
+        timeout?.let { handler.removeCallbacks(it) }
+        timeout = null
     }
 
     fun downloadRegion(regionId: String) {
@@ -131,6 +159,10 @@ internal class OfflineRegionController(private val host: OfflineRegionHost) {
     fun downloadMissingMaps() {
         val route = host.snapshot().route as? RouteState.Planning ?: return
         if (route.missingMaps.isEmpty()) return
+        // This replaces any active region search with the route's needed maps;
+        // stale region-search replies must not overwrite this list.
+        cancelSearchTimeout()
+        regionTimestamp = 0L
         val options = route.missingMaps.map { id ->
             val item = runCatching { CountryItem.fill(id) }.getOrNull()
             RegionOption(
@@ -223,5 +255,6 @@ internal class OfflineRegionController(private val host: OfflineRegionHost) {
 
     private companion object {
         const val TAG = "LightMaps"
+        const val REGION_SEARCH_TIMEOUT_MS = 7_000L
     }
 }

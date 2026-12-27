@@ -248,10 +248,13 @@ internal class CarProjectionController(private val host: CarProjectionHost) {
     private fun onProjectorError(failed: CarMapProjector, message: String) {
         if (projector !== failed) return
         Log.w(TAG, "Car map projector: $message")
-        // The failed projector closes itself. Drop it so reopening the car map
-        // creates a fresh one instead of reactivating a dead instance.
+        // The failed projector closes itself. Stop wanting it so the next
+        // project_start creates a fresh one and a failure cannot leave the
+        // car foreground service or wake lock running indefinitely.
+        wanted = false
         stopProjectorNow()
-        if (wanted) reportProjectionError(message)
+        reportProjectionError(message)
+        host.updateBackgroundService()
     }
 
     /** First frame from the off-screen projector: phone map views now yield the surface. */
