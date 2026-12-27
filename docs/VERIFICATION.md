@@ -104,8 +104,9 @@ SDK debug dependencies. The 32-bit x86 and ARM slices are excluded in
   failure, no first frame) are stored in `carProjectionError`, shown by Light
   Car, and the failed projector is released so the next `project_start`
   recreates it. Home's inline map now coordinates `onMapScreenShown/Hidden`
-  with the car projector. The five-second guidance fallback poll refreshes
-  while navigating even when location is marked active. Each projector logs a
+  with the car projector. The guidance fallback is owned by the route
+  controller and refreshes every five seconds only when location fixes have
+  gone stale. Each projector logs a
   compact `Projection stats` line at idle pause and stop for the remaining
   frame-cadence and JPEG-size measurements.
 - Device UI smoke on LP3: the home form, mode page (selected Transit and
@@ -122,6 +123,74 @@ SDK debug dependencies. The 32-bit x86 and ARM slices are excluded in
   cadence/byte/viewport measurements. On-device recomposition counters were
   not captured; use Compose Layout Inspector or a temporary counter if
   profiling again. Release builds are produced by GitHub Actions.
+
+## Performance follow-up
+
+### Phased implementation
+
+1. **Safe work reduction — implemented:** lazy search/navigation lists,
+   navigation fallback polling only after location fixes go stale, and removal
+   of redundant projected-frame pixel copies. These preserve map dimensions,
+   JPEG quality, lifecycle behavior and existing pacing.
+2. **Measure the remaining projector cost — implemented:** report average and
+   maximum pixel-work and JPEG-work durations alongside existing frame/byte
+   counters. Use these device measurements to identify the next bottleneck.
+3. **Tune rendering only with device evidence — gated:** compare CPU/power,
+   active and idle frame cadence, navigation behavior, route planning and label
+   readability on the phone/head unit before changing surface lifecycle,
+   resolution, JPEG quality or transport architecture. Release 0.1.6 ships
+   only phases 1 and 2; this phase remains outstanding.
+
+- Search results and navigation steps use lazy lists so off-screen rows are
+  not composed up front.
+- Navigation guidance polling is centralized in `RouteController`; location
+  fixes continue to refresh guidance directly, and the five-second fallback
+  only reads native route-following info after fixes go stale.
+- Projected frame encoding no longer copies the pixel array into itself or
+  copies the full pixel array to update the comparison baseline.
+- Projector stats now include average and maximum pixel-work and JPEG-work
+  durations in milliseconds (`pixelAvgMs`/`pixelMaxMs` and
+  `jpegAvgMs`/`jpegMaxMs`). Pixel work covers Image plane copy, frame comparison
+  and bitmap handoff; JPEG work covers compression and the output-byte copy.
+  These measurements can show whether the next bottleneck is raster readback or
+  JPEG encoding without logging map content or location.
+- Post-change verification: `:maps-backend:testDebugUnitTest`,
+  `:tool:testDebugUnitTest`, `:maps-backend:lintDebug` and `:tool:lintDebug`
+  succeeded (87 JVM tests across the backend and tool suites; 208 with the
+  client suite). No release build was run.
+- Still requires device profiling before further tuning: compare phone CPU/GPU
+  and power with the route form open versus the visible map; capture projected
+  active/idle frame stats; and check route planning and label legibility before
+  changing map-surface lifecycle, output size or JPEG quality.
+
+### Upstream rendering comparison
+
+- CoMaps' Android Auto `SurfaceRenderer` creates a `MapView(DisplayType.Car)`
+  and `MapController`, then starts/stops the map lifecycle as the car surface
+  is enabled or disabled. Its `SurfaceCallback` presents that map directly on
+  the host-provided surface:
+  [SurfaceRenderer.java](https://github.com/comaps/comaps/blob/main/android/app/src/main/java/app/organicmaps/car/renderer/SurfaceRenderer.java),
+  [SurfaceCallback.java](https://github.com/comaps/comaps/blob/main/android/app/src/main/java/app/organicmaps/car/renderer/SurfaceCallback.java).
+  This avoids image readback and JPEG encoding, but it is not a drop-in
+  optimization for Light Car's current app-service contract, which transfers
+  revisioned JPEG frames. A direct surface path would require a protocol and
+  host architecture change, so it is not recommended without a measured
+  end-to-end benefit.
+- The projector uses `ImageReader.acquireLatestImage()` and closes each
+  acquired image in `finally`; its three-image queue leaves room for
+  `acquireLatestImage()` to discard stale frames. This matches Android's
+  guidance to acquire and release images promptly to avoid producer stalls:
+  [ImageReader reference](https://developer.android.com/reference/android/media/ImageReader).
+- Keep the present output size, JPEG quality and map lifecycle unchanged until
+  device measurements establish a bottleneck. Current safe reductions are
+  allocation/copy work after raster capture and unnecessary Compose row work;
+  remaining render/readback/encode costs are best evaluated from projected
+  frame stats and device CPU/power, not inferred from upstream's different
+  direct-surface topology.
+- Revalidation after the follow-up edits: `:maps-backend:testDebugUnitTest`,
+  `:tool:testDebugUnitTest`, `:maps-backend:lintDebug` and `:tool:lintDebug`
+  completed successfully. No release build was run. The live projected-frame,
+  idle CPU, navigation cadence and cross-aspect checks remain outstanding.
 
 ## Manifest and APK contents
 

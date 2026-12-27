@@ -44,7 +44,6 @@ import dev.jbrio.lightmaps.backend.SearchState
 import dev.jbrio.lightmaps.backend.formatDirectionsSummary
 import dev.jbrio.lightmaps.backend.usesImperialUnits
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.isActive
 import androidx.compose.ui.Alignment
 
 /**
@@ -172,14 +171,6 @@ class MapScreen(sealedActivity: SealedLightActivity) : SimpleLightScreen<Unit>(s
                     applyGranted()
                     return@LaunchedEffect
                 }
-            }
-        }
-
-        LaunchedEffect(navigation.isNavigating) {
-            if (!navigation.isNavigating) return@LaunchedEffect
-            while (isActive) {
-                OrganicMapsBackend.refreshForPoll()
-                delay(5_000)
             }
         }
 

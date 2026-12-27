@@ -9,8 +9,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -88,18 +88,20 @@ class NavigationStepsScreen(sealedActivity: SealedLightActivity) : SimpleLightSc
                         )
                     }
                 } else {
-                    Column(
+                    LazyColumn(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxWidth()
-                            .verticalScroll(rememberScrollState())
                             .padding(horizontal = 1f.gridUnitsAsDp()),
                     ) {
-                        Spacer(Modifier.height(0.35f.verticalGridUnitsAsDp()))
-                        navigationSteps(route).forEach { step ->
+                        item { Spacer(Modifier.height(0.35f.verticalGridUnitsAsDp())) }
+                        itemsIndexed(
+                            items = navigationSteps(route),
+                            key = { index, step -> "${step.maneuver?.iconKey.orEmpty()}:$index" },
+                        ) { _, step ->
                             StepRow(step)
                         }
-                        Spacer(Modifier.height(0.8f.verticalGridUnitsAsDp()))
+                        item { Spacer(Modifier.height(0.8f.verticalGridUnitsAsDp())) }
                     }
                     LightBottomBar(
                         items = listOf(

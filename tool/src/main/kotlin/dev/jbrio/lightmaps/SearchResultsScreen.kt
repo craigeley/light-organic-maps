@@ -1,6 +1,8 @@
 package dev.jbrio.lightmaps
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -8,8 +10,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -64,15 +64,17 @@ class SearchResultsScreen(sealedActivity: SealedLightActivity) : SimpleLightScre
                 )
                 if (hits.isNotEmpty()) {
                     val imperial = usesImperialUnits()
-                    Column(
+                    LazyColumn(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxWidth()
-                            .verticalScroll(rememberScrollState())
                             .padding(horizontal = 1f.gridUnitsAsDp()),
                     ) {
-                        Spacer(Modifier.height(0.2f.verticalGridUnitsAsDp()))
-                        hits.forEach { hit ->
+                        item { Spacer(Modifier.height(0.2f.verticalGridUnitsAsDp())) }
+                        itemsIndexed(
+                            items = hits,
+                            key = { index, hit -> "${hit.place.id}:$index" },
+                        ) { _, hit ->
                             val favorite = places.favorites.any { it.samePlaceAs(hit.place) }
                             DirectionsListRow(
                                 title = hit.place.title,
@@ -87,7 +89,7 @@ class SearchResultsScreen(sealedActivity: SealedLightActivity) : SimpleLightScre
                                 },
                             )
                         }
-                        Spacer(Modifier.height(0.8f.verticalGridUnitsAsDp()))
+                        item { Spacer(Modifier.height(0.8f.verticalGridUnitsAsDp())) }
                     }
                 } else {
                     Box(

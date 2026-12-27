@@ -2,6 +2,7 @@ package dev.jbrio.lightmaps.backend
 
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.util.Log
 import app.organicmaps.sdk.Framework
 import app.organicmaps.sdk.Map
@@ -42,6 +43,20 @@ internal class RouteController(private val host: RouteHost) {
     private var pendingAutoStart = false
     private var currentRouteProfile = RouteProfile.Car
     private var attachedRoutingHost = false
+    private var lastLocationFixAtMs = 0L
+
+    private val navigationRefreshPoll = object : Runnable {
+        override fun run() {
+            if (!host.snapshot().isNavigating) return
+            val now = SystemClock.uptimeMillis()
+            if (NavigationGuidancePacing.shouldPoll(now, lastLocationFixAtMs)) {
+                refreshNavigationInfo()
+            }
+            if (host.snapshot().isNavigating) {
+                mainHandler.postDelayed(this, NavigationGuidancePacing.POLL_INTERVAL_MS)
+            }
+        }
+    }
 
     private val stepProbe = RouteStepProbe(object : RouteStepProbeHost {
         override fun routeGeneration(): Int = this@RouteController.routeGeneration
@@ -128,6 +143,8 @@ internal class RouteController(private val host: RouteHost) {
                 )
             }
             refreshNavigationInfo()
+            lastLocationFixAtMs = SystemClock.uptimeMillis()
+            scheduleNavigationRefreshPoll()
             host.onCarNavigating(true)
             host.updateBackgroundService()
         }
@@ -428,6 +445,7 @@ internal class RouteController(private val host: RouteHost) {
     }
 
     private fun finishNavigation(notice: String?) {
+        mainHandler.removeCallbacks(navigationRefreshPoll)
         if (notice != "You have arrived") host.stopVoiceGuidance()
         host.updateSnapshot { snapshot ->
             snapshot.copy(
@@ -497,15 +515,16 @@ internal class RouteController(private val host: RouteHost) {
             pendingRoute = null
             prepareRoute(waitingFor, pendingProfile, pendingAutoStart)
         }
+        if (host.snapshot().isNavigating) lastLocationFixAtMs = SystemClock.uptimeMillis()
         if (host.snapshot().isNavigating) host.speakGuidance()
         refreshNavigationInfo()
     }
 
-    /** Keeps the visible phone screen's guidance fresh between location fixes. */
-    fun refreshForPoll() {
-        // Keep this independent of locationActive: the provider can be marked
-        // active while a stalled fix stream no longer refreshes guidance.
-        if (host.snapshot().isNavigating) refreshNavigationInfo()
+    private fun scheduleNavigationRefreshPoll() {
+        mainHandler.removeCallbacks(navigationRefreshPoll)
+        if (host.snapshot().isNavigating) {
+            mainHandler.postDelayed(navigationRefreshPoll, NavigationGuidancePacing.POLL_INTERVAL_MS)
+        }
     }
 
     fun refreshNavigationInfo() {
@@ -549,6 +568,10 @@ internal class RouteController(private val host: RouteHost) {
             routingHost.onBuiltRoute()
         } else {
             refreshNavigationInfo()
+            if (host.snapshot().isNavigating) {
+                if (lastLocationFixAtMs == 0L) lastLocationFixAtMs = SystemClock.uptimeMillis()
+                scheduleNavigationRefreshPoll()
+            }
         }
     }
 

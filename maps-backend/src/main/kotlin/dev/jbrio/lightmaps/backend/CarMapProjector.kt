@@ -108,10 +108,11 @@ internal class CarMapProjector(
 
     // Worker-thread buffers reused between frames. Encoding only happens after
     // the incoming pixels are compared with the last published frame.
-    private val pixelBytes = ByteArray(WIDTH * HEIGHT * 4)
-    private val lastPublishedPixels = ByteArray(WIDTH * HEIGHT * 4)
+    private var pixelBytes = ByteArray(WIDTH * HEIGHT * 4)
+    private var lastPublishedPixels = ByteArray(WIDTH * HEIGHT * 4)
     private var hasPublishedPixels = false
-    private val pixelBuffer = ByteBuffer.wrap(pixelBytes)
+    private var pixelBuffer = ByteBuffer.wrap(pixelBytes)
+    private var lastPublishedPixelBuffer = ByteBuffer.wrap(lastPublishedPixels)
     private val bitmap = Bitmap.createBitmap(WIDTH, HEIGHT, Bitmap.Config.ARGB_8888)
     private val jpegBuffer = ByteArrayOutputStream(96 * 1024)
     private val idlePauseRunnable = Runnable { checkIdlePause() }
@@ -649,24 +650,44 @@ internal class CarMapProjector(
     }
 
     private fun commitPixels() {
-        System.arraycopy(pixelBytes, 0, lastPublishedPixels, 0, pixelBytes.size)
+        // Keep the just-read pixels as the comparison baseline and reuse the
+        // previous baseline as the next write buffer instead of copying 2 MB
+        // after every changed frame.
+        val previousPixels = lastPublishedPixels
+        lastPublishedPixels = pixelBytes
+        pixelBytes = previousPixels
+        val previousBuffer = lastPublishedPixelBuffer
+        lastPublishedPixelBuffer = pixelBuffer
+        pixelBuffer = previousBuffer
         hasPublishedPixels = true
     }
 
     /** Copies raw pixels and returns a JPEG only when they differ from the last published frame. */
     private fun encodeIfChanged(image: Image): FrameEncode {
-        if (!readPixels(image)) return FrameEncode.Failed
+        val pixelWorkStartedAt = SystemClock.elapsedRealtimeNanos()
+        if (!readPixels(image)) {
+            stats.pixelWork(SystemClock.elapsedRealtimeNanos() - pixelWorkStartedAt)
+            return FrameEncode.Failed
+        }
         if (hasPublishedPixels && pixelBytes.contentEquals(lastPublishedPixels)) {
+            stats.pixelWork(SystemClock.elapsedRealtimeNanos() - pixelWorkStartedAt)
             stats.unchanged()
             return FrameEncode.Unchanged
         }
+        // pixelBuffer already wraps pixelBytes. Avoid copying the array into
+        // itself before Bitmap copies the pixels into its backing storage.
         pixelBuffer.clear()
-        pixelBuffer.put(pixelBytes)
-        pixelBuffer.flip()
+        pixelBuffer.limit(pixelBytes.size)
         bitmap.copyPixelsFromBuffer(pixelBuffer)
+        stats.pixelWork(SystemClock.elapsedRealtimeNanos() - pixelWorkStartedAt)
         jpegBuffer.reset()
-        if (!bitmap.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, jpegBuffer)) return FrameEncode.Failed
+        val jpegWorkStartedAt = SystemClock.elapsedRealtimeNanos()
+        if (!bitmap.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, jpegBuffer)) {
+            stats.jpegWork(SystemClock.elapsedRealtimeNanos() - jpegWorkStartedAt)
+            return FrameEncode.Failed
+        }
         val jpeg = jpegBuffer.toByteArray()
+        stats.jpegWork(SystemClock.elapsedRealtimeNanos() - jpegWorkStartedAt)
         stats.encoded(jpeg.size)
         return FrameEncode.Encoded(jpeg)
     }

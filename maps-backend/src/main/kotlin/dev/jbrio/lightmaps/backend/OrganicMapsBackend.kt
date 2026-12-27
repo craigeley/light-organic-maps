@@ -380,11 +380,6 @@ object OrganicMapsBackend {
         zoomTo(position.lat, position.lon, 14)
     }
 
-    /** Keeps the visible phone screen's guidance fresh between location fixes. */
-    fun refreshForPoll() {
-        routeController.refreshForPoll()
-    }
-
     // --------------------------------------------------------------- location
 
     /** Called by the UI after Light's permission proxy reports the location permission state. */
