@@ -42,7 +42,6 @@ import dev.jbrio.lightmaps.backend.RouteProfile
 import dev.jbrio.lightmaps.backend.RouteState
 import dev.jbrio.lightmaps.backend.SearchState
 import dev.jbrio.lightmaps.backend.formatDirectionsSummary
-import dev.jbrio.lightmaps.backend.usesImperialUnits
 import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 
@@ -91,6 +90,7 @@ class MapScreen(sealedActivity: SealedLightActivity) : SimpleLightScreen<Unit>(s
         val projection by OrganicMapsBackend.projection.collectAsState()
         val navigation by OrganicMapsBackend.navigation.collectAsState()
         val places by OrganicMapsBackend.places.collectAsState()
+        val settings by OrganicMapsBackend.settings.collectAsState()
         val search by OrganicMapsBackend.searchState.collectAsState()
         val notice by OrganicMapsBackend.noticeState.collectAsState()
         val permissionLauncher = rememberPermissionRequestLauncher(Manifest.permission.ACCESS_FINE_LOCATION)
@@ -214,6 +214,7 @@ class MapScreen(sealedActivity: SealedLightActivity) : SimpleLightScreen<Unit>(s
                             horizontal = 1f.gridUnitsAsDp(),
                             vertical = 0.35f.verticalGridUnitsAsDp(),
                         ),
+                        imperial = settings.distanceUnit.imperial,
                     )
                     Box(
                         modifier = Modifier
@@ -222,7 +223,8 @@ class MapScreen(sealedActivity: SealedLightActivity) : SimpleLightScreen<Unit>(s
                     ) {
                         MapCanvas(projection)
                     }
-                    val summary = route.summary?.let { formatDirectionsSummary(it, usesImperialUnits()) }
+                    val imperial = settings.distanceUnit.imperial
+                    val summary = route.summary?.let { formatDirectionsSummary(it, imperial) }
                         ?: route.profile.tag
                     LightBottomBar(
                         items = listOf(
@@ -265,7 +267,7 @@ class MapScreen(sealedActivity: SealedLightActivity) : SimpleLightScreen<Unit>(s
                     val detail = when (planning.phase) {
                         PlanningPhase.Building -> "${planning.progress.coerceIn(0, 100)}%"
                         PlanningPhase.Ready -> planning.summary?.let {
-                            formatDirectionsSummary(it, usesImperialUnits())
+                            formatDirectionsSummary(it, settings.distanceUnit.imperial)
                         } ?: "Route ready"
                         PlanningPhase.NeedsMaps -> planning.message.ifBlank { "Download maps for this route" }
                         PlanningPhase.Error -> planning.message.ifBlank { "Could not build a route" }

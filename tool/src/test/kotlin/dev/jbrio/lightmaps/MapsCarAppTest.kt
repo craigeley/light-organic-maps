@@ -1,5 +1,6 @@
 package dev.jbrio.lightmaps
 
+import dev.jbrio.lightmaps.backend.DistanceUnit
 import dev.jbrio.lightmaps.backend.LatLon
 import dev.jbrio.lightmaps.backend.LightPlace
 import dev.jbrio.lightmaps.backend.MapsSnapshot
@@ -245,6 +246,23 @@ class MapsCarAppTest {
         assertEquals("", car.subtitle)
         assertEquals("", car.album)
         assertTrue(car.playing)
+    }
+
+    @Test
+    fun `projected guidance follows the selected distance unit`() {
+        val car = MapsSnapshot(
+            backendReady = true,
+            distanceUnit = DistanceUnit.Miles,
+            route = RouteState.Navigating(
+                destination = place,
+                profile = RouteProfile.Car,
+                instruction = RouteInstruction("Turn left", "in 1 km", RouteManeuver.Left, distanceMeters = 1000.0),
+                summary = RouteSummary(3500.0, 720),
+            ),
+        ).toCarState(imperial = true)
+        assertEquals("in 0.6 mi", car.subtitle)
+        assertEquals("12 mins / 2.2 mi", car.album)
+        assertEquals("mi", car.distanceUnit)
     }
 
     @Test

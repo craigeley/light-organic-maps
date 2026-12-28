@@ -31,7 +31,6 @@ import com.thelightphone.sdk.ui.verticalGridUnitsAsDp
 import dev.jbrio.lightmaps.backend.OrganicMapsBackend
 import dev.jbrio.lightmaps.backend.SearchState
 import dev.jbrio.lightmaps.backend.formatDistanceMeters
-import dev.jbrio.lightmaps.backend.usesImperialUnits
 
 class SearchResultsScreen(sealedActivity: SealedLightActivity) : SimpleLightScreen<Unit>(sealedActivity) {
     override fun goBack(result: Unit?) {
@@ -44,6 +43,7 @@ class SearchResultsScreen(sealedActivity: SealedLightActivity) : SimpleLightScre
         val themeColors by LightThemeController.colors.collectAsState()
         val search by OrganicMapsBackend.searchState.collectAsState()
         val places by OrganicMapsBackend.places.collectAsState()
+        val settings by OrganicMapsBackend.settings.collectAsState()
         val currentSearch = search
         val hits = (currentSearch as? SearchState.Results)?.hits.orEmpty()
         val emptyComplete = currentSearch is SearchState.Results && currentSearch.hits.isEmpty() && currentSearch.complete
@@ -63,7 +63,7 @@ class SearchResultsScreen(sealedActivity: SealedLightActivity) : SimpleLightScre
                     centerTitle = "Search Results",
                 )
                 if (hits.isNotEmpty()) {
-                    val imperial = usesImperialUnits()
+                    val imperial = settings.distanceUnit.imperial
                     LazyColumn(
                         modifier = Modifier
                             .weight(1f)

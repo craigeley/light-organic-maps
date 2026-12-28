@@ -33,7 +33,10 @@ import dev.jbrio.lightmaps.backend.RouteProfile
 import dev.jbrio.lightmaps.backend.RouteState
 import dev.jbrio.lightmaps.backend.TransitLeg
 import dev.jbrio.lightmaps.backend.TransitLegMode
+import dev.jbrio.lightmaps.backend.detailForUnits
 import dev.jbrio.lightmaps.backend.formatDirectionsDuration
+import dev.jbrio.lightmaps.backend.formatDistanceTextForUnit
+import dev.jbrio.lightmaps.backend.usesImperialUnits
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -70,10 +73,10 @@ internal fun transitLegIcon(mode: TransitLegMode): LightIconConfiguration = when
 }
 
 /** Supporting lines under a transit leg heading, one fact per line where possible. */
-internal fun transitLegDetailLines(leg: TransitLeg): List<String> {
+internal fun transitLegDetailLines(leg: TransitLeg, imperial: Boolean = usesImperialUnits()): List<String> {
     val time = formatDirectionsDuration(leg.durationSeconds)
     if (leg.mode == TransitLegMode.Walk) {
-        val summary = listOf(leg.distanceText.trim(), time)
+        val summary = listOf(formatDistanceTextForUnit(leg.distanceText, imperial), time)
             .filter { it.isNotBlank() }
             .joinToString(", ")
         return if (summary.isBlank()) emptyList() else listOf(summary)
@@ -132,8 +135,8 @@ internal fun instructionIcon(title: String): LightIconConfiguration {
 }
 
 /** Converts Organic Maps "in 77 m" / "in 0.4 km" into the Directions-style "77 m". */
-internal fun instructionDistanceLabel(instruction: RouteInstruction?): String {
-    val detail = instruction?.detail?.trim().orEmpty()
+internal fun instructionDistanceLabel(instruction: RouteInstruction?, imperial: Boolean = usesImperialUnits()): String {
+    val detail = instruction?.detailForUnits(imperial)?.trim().orEmpty()
     if (detail.isEmpty()) return ""
     return if (detail.startsWith("in ", ignoreCase = true)) detail.substring(3).trim() else detail
 }
@@ -433,9 +436,10 @@ internal fun DirectionsSectionTitle(text: String) {
 internal fun CenteredTurnInstruction(
     instruction: RouteInstruction?,
     modifier: Modifier = Modifier,
+    imperial: Boolean = usesImperialUnits(),
 ) {
     val title = instruction?.title?.takeIf { it.isNotBlank() } ?: "Following route"
-    val distance = instructionDistanceLabel(instruction)
+    val distance = instructionDistanceLabel(instruction, imperial)
     Column(
         modifier = modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -473,9 +477,10 @@ internal fun TurnInstructionHeader(
     titleVariant: LightTextVariant = LightTextVariant.Copy,
     detailVariant: LightTextVariant = LightTextVariant.Copy,
     lighten: Boolean = false,
+    imperial: Boolean = usesImperialUnits(),
 ) {
     val title = instruction?.title?.takeIf { it.isNotBlank() } ?: "Following route"
-    val distance = instructionDistanceLabel(instruction)
+    val distance = instructionDistanceLabel(instruction, imperial)
     Row(
         modifier = modifier.fillMaxWidth(),
         verticalAlignment = Alignment.Top,

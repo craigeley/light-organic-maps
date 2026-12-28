@@ -83,6 +83,7 @@ internal class RouteController(private val host: RouteHost) {
         override fun routeGeneration(): Int = this@RouteController.routeGeneration
         override fun planningRoute(): RouteState.Planning? = host.snapshot().route as? RouteState.Planning
         override fun currentPosition(): LatLon? = host.snapshot().myPosition
+        override fun usesImperialUnits(): Boolean = host.snapshot().distanceUnit.imperial
         override fun pauseLocation() = host.pauseLocationForProbe()
         override fun resumeLocation() = host.resumeLocationAfterProbe()
         override fun publishBuiltRoute(token: Int) = this@RouteController.publishBuiltRoute(token)
@@ -631,7 +632,9 @@ internal class RouteController(private val host: RouteHost) {
         val summary = info?.let {
             RouteSummary(distanceToMeters(it.distToTarget) ?: 0.0, it.totalTimeInSeconds)
         } ?: route.summary
-        val guidance = info?.let { RouteGuidance.guidanceFor(it, route.profile) }
+        val guidance = info?.let {
+            RouteGuidance.guidanceFor(it, route.profile, snapshot.distanceUnit.imperial)
+        }
         val next = if (route.profile == RouteProfile.Car) guidance?.second else null
         val limit = info?.speedLimitMps?.takeIf { it > 0.0 }?.toFloat() ?: -1f
         val updated = route.copy(instruction = guidance?.first, nextInstruction = next, summary = summary)
@@ -702,7 +705,9 @@ internal class RouteController(private val host: RouteHost) {
     private fun TransitStepInfo.toTransitLeg(): TransitLeg? = when (type) {
         TransitStepType.PEDESTRIAN -> TransitLeg(
             mode = TransitLegMode.Walk,
-            distanceText = formatTransitDistance(distance, distanceUnits),
+            distanceText = parseTransitDistanceMeters(distance, distanceUnits)
+                ?.let { formatDistanceMeters(it, host.snapshot().distanceUnit.imperial) }
+                ?: formatTransitDistance(distance, distanceUnits),
             durationSeconds = timeInSec,
         )
         TransitStepType.INTERMEDIATE_POINT, TransitStepType.RULER -> null

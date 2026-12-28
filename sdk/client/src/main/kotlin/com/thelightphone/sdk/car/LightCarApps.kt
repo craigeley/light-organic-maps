@@ -294,6 +294,7 @@ class LightCarAppClient internal constructor(
             maneuver = data?.getString(LightCarProtocol.KEY_MANEUVER).orEmpty(),
             speedMps = data?.getFloat(LightCarProtocol.KEY_SPEED_MPS, 0f) ?: 0f,
             speedLimitMps = data?.getFloat(LightCarProtocol.KEY_SPEED_LIMIT_MPS, -1f) ?: -1f,
+            distanceUnit = data?.getString(LightCarProtocol.KEY_DISTANCE_UNIT).orEmpty(),
         )
     }
 

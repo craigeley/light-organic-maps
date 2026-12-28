@@ -35,8 +35,9 @@ object OrganicMapsBackend {
     private const val TAG = "LightMaps"
     private const val PREFS = "light_maps"
     private const val KEY_VOICE_GUIDANCE = "voice_guidance"
+    private const val KEY_DISTANCE_UNIT = "distance_unit"
 
-    private val _state = MutableStateFlow(MapsSnapshot())
+    private val _state = MutableStateFlow(MapsSnapshot(distanceUnit = defaultDistanceUnit()))
     /** Full compatibility snapshot for the car endpoint and cross-cutting reads. */
     val state: StateFlow<MapsSnapshot> = _state.asStateFlow()
 
@@ -226,10 +227,14 @@ object OrganicMapsBackend {
         placeStore.load()
         val restoredRecents = placeStore.recents()
         val restoredFavorites = placeStore.favorites()
+        val restoredDistanceUnit = prefs?.getString(KEY_DISTANCE_UNIT, null)
+            ?.let { name -> DistanceUnit.entries.firstOrNull { it.name == name } }
+            ?: defaultDistanceUnit()
         _state.update {
             it.copy(
                 recents = restoredRecents,
                 favorites = restoredFavorites,
+                distanceUnit = restoredDistanceUnit,
             )
         }
         try {
@@ -366,6 +371,14 @@ object OrganicMapsBackend {
     fun prepareMapStyle() = mapStyle.prepareMapStyle()
 
     fun setMapTone(tone: MapTone) = mapStyle.setTone(tone)
+
+    /** Stores the distance-unit preference and refreshes live guidance if navigating. */
+    fun setDistanceUnit(unit: DistanceUnit) {
+        if (_state.value.distanceUnit == unit) return
+        prefs?.edit()?.putString(KEY_DISTANCE_UNIT, unit.name)?.apply()
+        _state.update { it.copy(distanceUnit = unit) }
+        if (_state.value.isNavigating) routeController.refreshNavigationInfo()
+    }
 
     fun setVoiceGuidanceEnabled(enabled: Boolean) = voiceGuidance.setEnabled(enabled)
 

@@ -58,7 +58,7 @@ screen.
 | Search | Light's search keyboard and results with distances |
 | Recents & favorites | Favorite places pinned at the top, then recent destinations with star toggles and Clear |
 | Offline maps | Downloaded regions and region search with download progress |
-| Settings | Offline maps, Recents & favorites, Voice guidance, Map tone and About |
+| Settings | Offline maps, Recents & favorites, Voice guidance, Distance units, Map tone and About |
 
 ## Architecture
 
@@ -151,6 +151,9 @@ Local changes include:
   upcoming-turn display, then rebuilds the route for guidance. Transit routes
   skip the probe and are shown as walking and riding legs.
 - Native `Distance` values are converted to metres before formatting.
+- A Distance units setting chooses kilometres or miles; it defaults from the
+  phone locale, persists across launches, and reformats route summaries,
+  guidance, steps, transit legs and the projected speed pill.
 - The tool supplies the unit strings Organic Maps resolves through JNI.
 - `MapView(Context, DisplayType)` is exposed for the car renderer, and the
   transit route info exposes its total distance and units. The SDK manifest
@@ -161,7 +164,8 @@ Local changes include:
 With Light Car installed, Maps appears on its projected launcher. The car page
 shows map frames behind a guidance band, runs address search from the car
 keyboard, selects a result and starts guidance, and forwards map gestures to
-Organic Maps.
+Organic Maps. Light Car draws minus/plus zoom buttons on the bottom-left of the
+map page (mirroring the speed pill) and sends them through `map_scale`.
 
 | Light Car command | Maps action |
 | --- | --- |
@@ -175,9 +179,10 @@ Organic Maps.
 | `map_viewport` | Set the visible map rectangle from the car layout (optional `map_frame_*` fields account for the car's crop) |
 
 Map frame fields (`map_image`, `map_revision`, `map_mime`, `speed_mps`,
-`speed_limit_mps`), guidance text (`title`, `subtitle`, `album`) and the
-structured turn direction (`maneuver`) are described in the Light Car protocol
-documentation. State requests and commands may include `map_known_revision`;
+`speed_limit_mps`, `distance_unit`), guidance text (`title`, `subtitle`,
+`album`) and the structured turn direction (`maneuver`) are described in the
+Light Car protocol documentation. `distance_unit` is `km` or `mi` and lets the
+projected speed pill follow the Distance units setting. State requests and commands may include `map_known_revision`;
 when it matches `map_revision`, the reply omits the unchanged `map_image` bytes.
 `map_viewport` keeps the original `map_left`/`map_top`/`map_right`/
 `map_bottom` video-frame fields and adds optional `map_frame_left`/

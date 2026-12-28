@@ -36,7 +36,6 @@ import dev.jbrio.lightmaps.backend.TransitLeg
 import dev.jbrio.lightmaps.backend.formatDirectionsDistance
 import dev.jbrio.lightmaps.backend.formatDirectionsDuration
 import dev.jbrio.lightmaps.backend.formatDirectionsSummary
-import dev.jbrio.lightmaps.backend.usesImperialUnits
 import androidx.compose.foundation.layout.Box
 import dev.jbrio.lightmaps.backend.OrganicMapsBackend
 
@@ -191,10 +190,10 @@ internal fun DirectionsFormField(
 internal fun ColumnScope.RouteTextView(
     notice: String?,
     route: RouteState.Planning,
+    imperial: Boolean,
     onMap: () -> Unit,
     onOpenOffline: () -> Unit,
 ) {
-    val imperial = usesImperialUnits()
     Column(
         modifier = Modifier
             .weight(1f)
@@ -263,7 +262,7 @@ internal fun ColumnScope.RouteTextView(
                     )
                     if (route.profile == RouteProfile.Transit && route.transitLegs.isNotEmpty()) {
                         Spacer(Modifier.height(0.35f.verticalGridUnitsAsDp()))
-                        route.transitLegs.forEach { leg -> TransitLegRow(leg) }
+                        route.transitLegs.forEach { leg -> TransitLegRow(leg, imperial) }
                     }
                 }
                 PlanningPhase.NeedsMaps -> {
@@ -379,7 +378,7 @@ internal fun ColumnScope.RouteTextView(
 
 /** One transit leg: mode icon, line or "Walk" heading, then stop and time details. */
 @Composable
-internal fun TransitLegRow(leg: TransitLeg) {
+internal fun TransitLegRow(leg: TransitLeg, imperial: Boolean) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -399,7 +398,7 @@ internal fun TransitLegRow(leg: TransitLeg) {
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
-            transitLegDetailLines(leg).forEachIndexed { index, line ->
+            transitLegDetailLines(leg, imperial).forEachIndexed { index, line ->
                 LightText(
                     text = line,
                     variant = LightTextVariant.Detail,
@@ -448,10 +447,10 @@ internal fun SummaryFact(label: String, value: String, modifier: Modifier = Modi
 internal fun ColumnScope.NavigationTextView(
     notice: String?,
     route: RouteState.Navigating,
+    imperial: Boolean,
     onMap: () -> Unit,
     onSteps: () -> Unit,
 ) {
-    val imperial = usesImperialUnits()
     val summary = route.summary?.let { formatDirectionsSummary(it, imperial) } ?: route.profile.tag
     val upcoming = upcomingNavigationSteps(route, limit = 2)
     Column(
@@ -467,7 +466,7 @@ internal fun ColumnScope.NavigationTextView(
                 .padding(horizontal = 1f.gridUnitsAsDp()),
             contentAlignment = Alignment.Center,
         ) {
-            CenteredTurnInstruction(instruction = route.instruction)
+            CenteredTurnInstruction(instruction = route.instruction, imperial = imperial)
         }
         Column(
             modifier = Modifier
@@ -485,6 +484,7 @@ internal fun ColumnScope.NavigationTextView(
                     titleVariant = LightTextVariant.Paragraph,
                     detailVariant = LightTextVariant.Detail,
                     lighten = true,
+                    imperial = imperial,
                 )
             }
             if (notice != null) {

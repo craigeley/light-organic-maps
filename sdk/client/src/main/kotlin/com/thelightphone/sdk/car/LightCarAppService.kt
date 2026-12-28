@@ -210,6 +210,7 @@ class LightCarAppService : Service() {
         putString(LightCarProtocol.KEY_MANEUVER, maneuver)
         putFloat(LightCarProtocol.KEY_SPEED_MPS, speedMps)
         putFloat(LightCarProtocol.KEY_SPEED_LIMIT_MPS, speedLimitMps)
+        putString(LightCarProtocol.KEY_DISTANCE_UNIT, distanceUnit)
         if (includeMapImage && mapImage != null) putByteArray(LightCarProtocol.KEY_MAP_IMAGE, mapImage)
     }
 

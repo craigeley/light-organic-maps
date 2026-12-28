@@ -42,8 +42,11 @@ internal object RouteGuidance {
             info.carDirection == CarDirection.ReachedYourDestination
         }
 
-    fun guidanceFor(info: RoutingInfo, profile: RouteProfile): Pair<RouteInstruction, RouteInstruction?> {
-        val imperial = usesImperialUnits(Locale.getDefault())
+    fun guidanceFor(
+        info: RoutingInfo,
+        profile: RouteProfile,
+        imperial: Boolean = usesImperialUnits(Locale.getDefault()),
+    ): Pair<RouteInstruction, RouteInstruction?> {
         val arrived = isArrivedInfo(info, profile)
         val title = instructionTitle(info, profile)
         val distance = distanceToMeters(info.distToTurn) ?: -1.0
@@ -52,7 +55,12 @@ internal object RouteGuidance {
             distance >= 0 -> "in ${formatDistanceMeters(distance, imperial)}"
             else -> info.currentStreet.orEmpty()
         }
-        val primary = RouteInstruction(title, detail, maneuverFor(info, profile))
+        val primary = RouteInstruction(
+            title = title,
+            detail = detail,
+            maneuver = maneuverFor(info, profile),
+            distanceMeters = if (arrived) null else distance.takeIf { it >= 0 },
+        )
         val next = if (info.hasNextNextTurn()) {
             val nextLead = carDirectionLabel(info.nextCarDirection, info.exitNum)
             val nextStreet = info.nextNextStreet?.trim().orEmpty()

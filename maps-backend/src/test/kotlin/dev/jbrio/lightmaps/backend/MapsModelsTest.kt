@@ -6,6 +6,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
+import java.util.Locale
 
 class MapsModelsTest {
     private val place = LightPlace(
@@ -44,6 +45,19 @@ class MapsModelsTest {
         assertEquals("1 h 5 mins / 3.5 km", formatDirectionsSummary(RouteSummary(3500.0, 65 * 60), imperial = false))
         assertEquals("1 min / 330 ft", formatDirectionsSummary(RouteSummary(100.0, 45), imperial = true))
         assertEquals("3 mins / 0.6 mi", formatDirectionsSummary(RouteSummary(1000.0, 180), imperial = true))
+    }
+
+    @Test
+    fun `distance unit preference formats and converts stored guidance strings`() {
+        assertEquals(DistanceUnit.Miles, defaultDistanceUnit(Locale.US))
+        assertEquals(DistanceUnit.Kilometers, defaultDistanceUnit(Locale.forLanguageTag("en-IN")))
+        val oldMiles = RouteInstruction("Turn right", "in 0.4 mi")
+        assertEquals("in 644 m", oldMiles.detailForUnits(imperial = false))
+        val measured = RouteInstruction("Turn left", "", distanceMeters = 1000.0)
+        assertEquals("in 0.6 mi", measured.detailForUnits(imperial = true))
+        assertEquals("in 1 km", measured.detailForUnits(imperial = false))
+        assertEquals("644 m", formatDistanceTextForUnit("0.4 mi", imperial = false))
+        assertEquals("Destination reached", formatDistanceTextForUnit("Destination reached", imperial = true))
     }
 
     @Test

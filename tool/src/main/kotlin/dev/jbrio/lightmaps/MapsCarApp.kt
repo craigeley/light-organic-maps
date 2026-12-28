@@ -8,6 +8,7 @@ import dev.jbrio.lightmaps.backend.PlanningPhase
 import dev.jbrio.lightmaps.backend.RouteProfile
 import dev.jbrio.lightmaps.backend.RouteState
 import dev.jbrio.lightmaps.backend.SearchState
+import dev.jbrio.lightmaps.backend.detailForUnits
 import dev.jbrio.lightmaps.backend.formatDirectionsSummary
 import dev.jbrio.lightmaps.backend.usesImperialUnits
 
@@ -56,7 +57,8 @@ fun MapsSnapshot.toCarState(
             val summary = route.summary?.let { formatDirectionsSummary(it, imperial) }.orEmpty()
             val primary = route.instruction?.title?.takeIf { it.isNotBlank() }
                 ?: "To ${route.destination.title}"
-            val detail = route.instruction?.detail?.takeIf { it.isNotBlank() }.orEmpty()
+            val detail = route.instruction?.detailForUnits(imperial)
+                ?.takeIf { it.isNotBlank() }.orEmpty()
             LightCarAppState(
                 ready = true,
                 status = "Navigating",
@@ -177,6 +179,7 @@ fun MapsSnapshot.toCarState(
         mapMime = carMapMime,
         speedMps = speedMps,
         speedLimitMps = speedLimitMps,
+        distanceUnit = if (imperial) "mi" else "km",
         error = carProjectionError ?: base.error,
     )
 }
@@ -191,6 +194,7 @@ object MapsCarApp : LightCarAppHandler {
         val snapshot = OrganicMapsBackend.state.value
         val frame = OrganicMapsBackend.carMapFrame()
         return snapshot.toCarState(
+            imperial = snapshot.distanceUnit.imperial,
             carMapImage = frame?.image,
             carMapRevision = frame?.revision ?: 0,
             carMapMime = frame?.mime.orEmpty(),

@@ -57,7 +57,6 @@ import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 import com.thelightphone.sdk.ui.LightTextVariant
 import dev.jbrio.lightmaps.backend.formatDirectionsSummary
-import dev.jbrio.lightmaps.backend.usesImperialUnits
 
 // ============================================================================
 // Home: the Directions-style route form (From / To / Mode / START / MAP).
@@ -229,6 +228,7 @@ class MapsHomeScreen(sealedActivity: SealedLightActivity) : SimpleLightScreen<Un
             ) {
                 Column(modifier = Modifier.fillMaxSize()) {
                     val routeState = navigation.route
+                    val imperial = settings.distanceUnit.imperial
                     if (routeState is RouteState.Navigating) {
                         if (inlineMap) {
                             DirectionsTopBar(
@@ -252,6 +252,7 @@ class MapsHomeScreen(sealedActivity: SealedLightActivity) : SimpleLightScreen<Un
                                     horizontal = 1f.gridUnitsAsDp(),
                                     vertical = 0.35f.verticalGridUnitsAsDp(),
                                 ),
+                                imperial = imperial,
                             )
                             Box(
                                 modifier = Modifier
@@ -260,7 +261,7 @@ class MapsHomeScreen(sealedActivity: SealedLightActivity) : SimpleLightScreen<Un
                                     .onGloballyPositioned { mapArea = it.boundsInWindow() },
                             )
                             val summary = routeState.summary?.let {
-                                formatDirectionsSummary(it, usesImperialUnits())
+                                formatDirectionsSummary(it, imperial)
                             } ?: routeState.profile.tag
                             LightBottomBar(
                                 items = listOf(
@@ -289,6 +290,7 @@ class MapsHomeScreen(sealedActivity: SealedLightActivity) : SimpleLightScreen<Un
                             NavigationTextView(
                                 notice = notice,
                                 route = routeState,
+                                imperial = imperial,
                                 onMap = { inlineMap = true },
                                 onSteps = { navigateTo(::NavigationStepsScreen) },
                             )
@@ -298,6 +300,7 @@ class MapsHomeScreen(sealedActivity: SealedLightActivity) : SimpleLightScreen<Un
                         RouteTextView(
                             notice = notice,
                             route = routeState,
+                            imperial = imperial,
                             onMap = { navigateTo(::MapScreen) },
                             onOpenOffline = { navigateTo(::OfflineMapsScreen) },
                         )

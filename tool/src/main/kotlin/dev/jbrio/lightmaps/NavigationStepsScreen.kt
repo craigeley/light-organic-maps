@@ -35,7 +35,6 @@ import dev.jbrio.lightmaps.backend.OrganicMapsBackend
 import dev.jbrio.lightmaps.backend.RouteInstruction
 import dev.jbrio.lightmaps.backend.RouteState
 import dev.jbrio.lightmaps.backend.formatDirectionsSummary
-import dev.jbrio.lightmaps.backend.usesImperialUnits
 
 /**
  * Light Directions-style steps list: turn icon + instruction text per row,
@@ -46,8 +45,9 @@ class NavigationStepsScreen(sealedActivity: SealedLightActivity) : SimpleLightSc
     override fun Content() {
         val themeColors by LightThemeController.colors.collectAsState()
         val navigation by OrganicMapsBackend.navigation.collectAsState()
+        val settings by OrganicMapsBackend.settings.collectAsState()
         val route = navigation.route as? RouteState.Navigating
-        val imperial = usesImperialUnits()
+        val imperial = settings.distanceUnit.imperial
         val summary = route?.summary?.let { formatDirectionsSummary(it, imperial) } ?: ""
 
         LightTheme(colors = themeColors) {
@@ -99,7 +99,7 @@ class NavigationStepsScreen(sealedActivity: SealedLightActivity) : SimpleLightSc
                             items = navigationSteps(route),
                             key = { index, step -> "${step.maneuver?.iconKey.orEmpty()}:$index" },
                         ) { _, step ->
-                            StepRow(step)
+                            StepRow(step, imperial)
                         }
                         item { Spacer(Modifier.height(0.8f.verticalGridUnitsAsDp())) }
                     }
@@ -120,8 +120,8 @@ class NavigationStepsScreen(sealedActivity: SealedLightActivity) : SimpleLightSc
     }
 
     @Composable
-    private fun StepRow(step: RouteInstruction) {
-        val detail = instructionDistanceLabel(step)
+    private fun StepRow(step: RouteInstruction, imperial: Boolean) {
+        val detail = instructionDistanceLabel(step, imperial)
         val text = when {
             detail.isBlank() -> step.title
             detail.equals("Destination reached", ignoreCase = true) -> step.title

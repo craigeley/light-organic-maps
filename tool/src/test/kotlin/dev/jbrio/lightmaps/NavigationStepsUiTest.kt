@@ -60,7 +60,8 @@ class NavigationStepsUiTest {
     @Test
     fun `transit legs show walking and ride details as separate facts`() {
         val walk = TransitLeg(TransitLegMode.Walk, distanceText = "350 m", durationSeconds = 4 * 60)
-        assertEquals(listOf("350 m, 4 mins"), transitLegDetailLines(walk))
+        assertEquals(listOf("350 m, 4 mins"), transitLegDetailLines(walk, imperial = false))
+        assertEquals(listOf("0.2 mi, 4 mins"), transitLegDetailLines(walk, imperial = true))
         val bus = TransitLeg(
             mode = TransitLegMode.Bus,
             line = "720",
@@ -71,7 +72,7 @@ class NavigationStepsUiTest {
         )
         assertEquals(
             listOf("Board at Main St", "Get off at 5th St", "5 stops, 13 mins"),
-            transitLegDetailLines(bus),
+            transitLegDetailLines(bus, imperial = false),
         )
         assertEquals("Bus 720", bus.title)
     }

@@ -66,6 +66,10 @@ class SettingsScreen(sealedActivity: SealedLightActivity) : SimpleLightScreen<Un
                         onClick = { navigateTo(::VoiceGuidanceScreen) },
                     )
                     DirectionsListRow(
+                        title = "Distance units",
+                        onClick = { navigateTo(::DistanceUnitsScreen) },
+                    )
+                    DirectionsListRow(
                         title = "Map tone",
                         onClick = { navigateTo(::MapToneScreen) },
                     )

@@ -10,12 +10,12 @@ $env:JAVA_HOME = 'C:\Program Files\Eclipse Adoptium\jdk-21.0.11.10-hotspot'
 .\gradlew.bat :sdk:client:testDebugUnitTest :maps-backend:testDebugUnitTest :tool:testDebugUnitTest :tool:assembleDebug
 ```
 
-Result: `BUILD SUCCESSFUL`, 213 tests, 0 failures or errors (`sdk:client` 121,
-`maps-backend` 69, `tool` 23).
+Result: `BUILD SUCCESSFUL`, 215 tests, 0 failures or errors (`sdk:client` 121,
+`maps-backend` 70, `tool` 24).
 
 | Suite | Tests | What it covers |
 | --- | --- | --- |
-| `MapsModelsTest` (`maps-backend`) | 17 | Distance and duration formatting, native `Distance` unit conversion, route summaries, transit distance/leg formatting, profile cycling, place details, and Light Car command planning including the supported command set |
+| `MapsModelsTest` (`maps-backend`) | 18 | Distance and duration formatting, distance-unit conversion/reformatting, native `Distance` unit conversion, route summaries, transit distance/leg formatting, profile cycling, place details, and Light Car command planning including the supported command set |
 | `MapsStateSplitTest` (`maps-backend`) | 5 | Narrow snapshot slices carry their fields, and location, guidance, preference, projection or projection-error updates leave unrelated slices unchanged |
 | `CarMapProjectorStatsTest` (`maps-backend`) | 2 | Projection frame/byte/rate/viewport counters, summary output, active-time accumulation and reset between runs |
 | `CarMapPacingTest` (`maps-backend`) | 5 | Navigation, gesture, live-follow and idle frame pacing, pulse deadlines, and the idle-pause grace period for projected map frames |
@@ -31,7 +31,7 @@ Result: `BUILD SUCCESSFUL`, 213 tests, 0 failures or errors (`sdk:client` 121,
 | `RouteProbeResultPolicyTest` (`maps-backend`) | 4 | Complete vs incomplete probe step assembly and cache eligibility |
 | `RouteProbeCacheTest` (`maps-backend`) | 2 | Cache key sensitivity and bounded eviction |
 | `ManeuverIconTest` (`tool`) | 2 | Structured turn arrows overriding conflicting street names, with title fallback for restored routes |
-| `MapsCarAppTest` (`tool`) | 16 | Mapping `MapsSnapshot` to the Light Car state bundle: idle, search, results, route, transit, navigation and error states, projected map frames and projection errors, maneuver keys and search items |
+| `MapsCarAppTest` (`tool`) | 17 | Mapping `MapsSnapshot` to the Light Car state bundle: idle, search, results, route, transit, navigation and error states, projected map frames and projection errors, distance units, maneuver keys and search items |
 | `NavigationStepsUiTest` (`tool`) | 5 | Driving page manoeuvres, upcoming turns from the captured step list, hiding upcoming steps after arrival, and transit leg details |
 | `sdk:client` suite (including `LightCarCallerPolicyTest`) | 121 | Existing SDK audio, NFC, USB and alert tests, plus the Light Car caller allowlist |
 
@@ -260,6 +260,29 @@ SDK debug dependencies. The 32-bit x86 and ARM slices are excluded in
   while a car projector is actively wanted, not merely when an inactive
   projector object remains during navigation. Backend/tool tests and lint
   passed again (92 tests; 0 failures). No device build was run.
+
+### Distance units and projected map zoom
+
+- Settings now has a Distance units page with Kilometers (km) and Miles (mi).
+  The choice persists in Light Maps preferences and defaults from the phone
+  locale on first launch. Route summaries, search results, live guidance,
+  captured steps, transit walking legs, and Light Car's projected speed pill
+  all use it; captured steps reformat from stored metres when the setting
+  changes. Guidance strings from older/cached routes are parsed back to metres
+  for conversion.
+- Light Organic Maps now publishes `distance_unit` (`km` or `mi`) in its Light
+  Car state and both protocol copies serialize/read it. Light Car keeps the
+  locale fallback when the field is absent for older apps.
+- Light Car draws minus/plus zoom buttons on the bottom-left of the projected
+  navigation map, aligned across from the bottom-right speed pill. They use
+  the existing `map_scale` command with factors 2/3 and 3/2 around the visible
+  map-frame center; steering-wheel and bottom-bar behavior are unchanged.
+- Backend/tool/client tests passed (215 Light Organic Maps tests; 332 Light Car
+  tests), tool lint passed in both repos, and the new projected zoom controls
+  are covered by Light Car's `DriveUiTest`. The Light Car `sdk:client` lint
+  task still reports its pre-existing `LightProjectionAudio` missing-permission
+  errors; Light Car's release workflow lints `tool:lintRelease` and that passed.
+  No release build or device projection test was run for these changes.
 
 ## Manifest and APK contents
 

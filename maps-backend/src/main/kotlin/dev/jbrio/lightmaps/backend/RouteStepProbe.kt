@@ -9,13 +9,13 @@ import app.organicmaps.sdk.location.LocationState
 import app.organicmaps.sdk.routing.JunctionInfo
 import app.organicmaps.sdk.routing.RoutingController
 import app.organicmaps.sdk.routing.RoutingInfo
-import java.util.Locale
 
 /** Backend services the hidden route-step probe needs. */
 internal interface RouteStepProbeHost {
     fun routeGeneration(): Int
     fun planningRoute(): RouteState.Planning?
     fun currentPosition(): LatLon?
+    fun usesImperialUnits(): Boolean
     fun pauseLocation()
     fun resumeLocation()
     fun publishBuiltRoute(token: Int)
@@ -200,7 +200,7 @@ internal class RouteStepProbe(private val host: RouteStepProbeHost) {
             finish(token, steps.toList(), complete = false)
             return
         }
-        val imperial = usesImperialUnits(Locale.getDefault())
+        val imperial = host.usesImperialUnits()
         if (index > 0) {
             val observedIndex = probeIndices[index - 1]
             val observedCum = cumulative[observedIndex]
@@ -222,6 +222,7 @@ internal class RouteStepProbe(private val host: RouteStepProbeHost) {
                             title = currentTitle,
                             detail = "in ${formatDistanceMeters(leg, imperial)}",
                             maneuver = currentManeuver,
+                            distanceMeters = leg,
                         )
                     }
                     legStartMeters = turnCum
@@ -247,6 +248,7 @@ internal class RouteStepProbe(private val host: RouteStepProbeHost) {
                     title = currentTitle,
                     detail = "in ${formatDistanceMeters(leg, imperial)}",
                     maneuver = currentManeuver,
+                    distanceMeters = leg,
                 )
             }
             finish(token, steps.toList())

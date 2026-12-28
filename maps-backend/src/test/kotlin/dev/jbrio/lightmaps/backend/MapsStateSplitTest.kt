@@ -29,6 +29,7 @@ class MapsStateSplitTest {
         offline = OfflineState(downloaded = listOf(OfflineRegion("us", "USA")), query = "us"),
         notice = "Ready",
         mapTone = MapTone.Clear,
+        distanceUnit = DistanceUnit.Miles,
         voiceGuidanceEnabled = false,
         initialViewApplied = true,
         travelProfile = RouteProfile.Walk,
@@ -60,7 +61,12 @@ class MapsStateSplitTest {
             snapshot.toProjectionSnapshot(),
         )
         assertEquals(
-            SettingsSnapshot(MapTone.Clear, voiceGuidanceEnabled = false, travelProfile = RouteProfile.Walk),
+            SettingsSnapshot(
+                MapTone.Clear,
+                voiceGuidanceEnabled = false,
+                travelProfile = RouteProfile.Walk,
+                distanceUnit = DistanceUnit.Miles,
+            ),
             snapshot.toSettingsSnapshot(),
         )
     }
@@ -113,6 +119,7 @@ class MapsStateSplitTest {
         val before = fullSnapshot()
         val changed = before.copy(
             mapTone = MapTone.Dark,
+            distanceUnit = DistanceUnit.Kilometers,
             voiceGuidanceEnabled = true,
             travelProfile = RouteProfile.Bicycle,
             carProjectionActive = false,

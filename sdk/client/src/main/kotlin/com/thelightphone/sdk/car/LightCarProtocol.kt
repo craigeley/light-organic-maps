@@ -59,6 +59,8 @@ object LightCarProtocol {
     const val KEY_TEXT = "text"
     const val KEY_SPEED_MPS = "speed_mps"
     const val KEY_SPEED_LIMIT_MPS = "speed_limit_mps"
+    /** Preferred distance/speed unit: "km" or "mi"; absent falls back to locale. */
+    const val KEY_DISTANCE_UNIT = "distance_unit"
     const val KEY_MAP_DX = "map_dx"
     const val KEY_MAP_DY = "map_dy"
     const val KEY_MAP_SCALE = "map_scale"
@@ -122,4 +124,6 @@ data class LightCarAppState(
     /** Current GPS speed and road speed limit in m/s (limit < 0 when unknown). */
     val speedMps: Float = 0f,
     val speedLimitMps: Float = -1f,
+    /** Preferred distance/speed unit: "km" or "mi"; blank follows the host locale. */
+    val distanceUnit: String = "",
 )
