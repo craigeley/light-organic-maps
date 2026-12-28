@@ -10,8 +10,8 @@ $env:JAVA_HOME = 'C:\Program Files\Eclipse Adoptium\jdk-21.0.11.10-hotspot'
 .\gradlew.bat :sdk:client:testDebugUnitTest :maps-backend:testDebugUnitTest :tool:testDebugUnitTest :tool:assembleDebug
 ```
 
-Result: `BUILD SUCCESSFUL`, 215 tests, 0 failures or errors (`sdk:client` 121,
-`maps-backend` 70, `tool` 24).
+Result: `BUILD SUCCESSFUL`, 217 tests, 0 failures or errors (`sdk:client` 121,
+`maps-backend` 72, `tool` 24).
 
 | Suite | Tests | What it covers |
 | --- | --- | --- |
@@ -27,7 +27,8 @@ Result: `BUILD SUCCESSFUL`, 215 tests, 0 failures or errors (`sdk:client` 121,
 | `PlaceStoreTest` (`maps-backend`) | 4 | Favorites/recents persistence, reload, limits, recents-only clear and legacy storage upgrade |
 | `CarCommandControllerTest` (`maps-backend`) | 4 | Unsupported car commands, direct projection/result commands, route start/stop from car buttons and recent cycling |
 | `VoiceGuidanceControllerTest` (`maps-backend`) | 3 | Persisted voice choice loaded into state, preference/snapshot/engine updates on change, and silence while disabled |
-| `RouteProbeSamplerTest` (`maps-backend`) | 6 | Thinned route-probe sampling, cumulative distances, step-interval selection and probe timing budgets |
+| `RouteProbeSamplerTest` (`maps-backend`) | 7 | Thinned route-probe sampling, continuous-curve thinning, cumulative distances and step-interval selection |
+| `RouteProbeBudgetTest` (`maps-backend`) | 1 | The hidden route-step probe's time budget limit |
 | `RouteProbeResultPolicyTest` (`maps-backend`) | 4 | Complete vs incomplete probe step assembly and cache eligibility |
 | `RouteProbeCacheTest` (`maps-backend`) | 2 | Cache key sensitivity and bounded eviction |
 | `ManeuverIconTest` (`tool`) | 2 | Structured turn arrows overriding conflicting street names, with title fallback for restored routes |
@@ -283,6 +284,27 @@ SDK debug dependencies. The 32-bit x86 and ARM slices are excluded in
   task still reports its pre-existing `LightProjectionAudio` missing-permission
   errors; Light Car's release workflow lints `tool:lintRelease` and that passed.
   No release build or device projection test was run for these changes.
+
+### Route planning while moving
+
+- The hidden route-step probe used to stop the location provider for its
+  entire simulated walk, then wait for a fresh fix after the probe and rebuild
+  the route. `LocationHelper` now supports pausing only native location
+  forwarding: app listeners keep receiving real fixes and the latest position
+  is published immediately when probing ends, so GPS stays warm and the route
+  rebuild starts from the user's current position.
+- Consecutive sharp bends are treated as one continuous curve by
+  `RouteProbeSampler` (bracketing edges, strongest apex and midpoint instead of
+  every point), reducing the number of main-thread simulation samples without
+  changing isolated sharp-turn sampling.
+- `RouteStepProbe` now has a 1.2-second probe budget. Long or unusually dense
+  routes finish with the turns observed so far, release the routing session and
+  publish the route instead of delaying route readiness indefinitely. Partial
+  probes are not cached. The existing reset delay and cached-step fast path are
+  unchanged.
+- Backend/tool tests and lint passed after these changes (217 total Light Maps
+  tests including `sdk:client`; 0 failures). No release or device run was done
+  for this change yet.
 
 ## Manifest and APK contents
 

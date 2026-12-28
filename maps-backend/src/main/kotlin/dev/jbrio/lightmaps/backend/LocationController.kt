@@ -87,10 +87,11 @@ internal class LocationController(private val host: LocationHost) {
     }
 
     fun pauseForProbe() {
-        runCatching { host.maps()?.locationHelper?.stop() }
+        runCatching { host.maps()?.locationHelper?.setNativeUpdatesPaused(true) }
     }
 
     fun resumeAfterProbe() {
+        runCatching { host.maps()?.locationHelper?.setNativeUpdatesPaused(false) }
         if (permissionGranted) resumeIfPossible()
     }
 

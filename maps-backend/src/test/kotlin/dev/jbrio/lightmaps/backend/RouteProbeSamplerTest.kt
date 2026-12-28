@@ -80,6 +80,20 @@ class RouteProbeSamplerTest {
     }
 
     @Test
+    fun `continuous tight bend is thinned instead of sampling every point`() {
+        // 20 points on a tight 120-degree arc: every interior point is a sharp
+        // local bend, but they belong to one continuous curve.
+        val radius = 0.0009
+        val points = (0..20).map { step ->
+            val angle = step * (2.0 * PI / 3.0) / 20.0
+            RoutePoint(34.0 + radius * sin(angle), -118.0 + radius * cos(angle) - radius)
+        }
+        val indices = RouteProbeSampler.selectProbeIndices(points)
+        assertTrue(indices.size <= 14, "tight curve should be thinned: ${indices.size} -> ${indices.toList()}")
+        assertTrue(indices.any { it in 4..16 }, "curve apex should remain sampled: ${indices.toList()}")
+    }
+
+    @Test
     fun `very short routes keep every point`() {
         val points = listOf(RoutePoint(0.0, 0.0), RoutePoint(0.0, 0.001), RoutePoint(0.0, 0.002))
         assertEquals(listOf(0, 1, 2), RouteProbeSampler.selectProbeIndices(points).toList())

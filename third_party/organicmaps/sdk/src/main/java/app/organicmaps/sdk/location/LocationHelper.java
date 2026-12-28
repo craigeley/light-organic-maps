@@ -75,6 +75,7 @@ public class LocationHelper
   private long mProviderGeneration;
   private long mLocationRevision;
   private boolean mSimulating;
+  private boolean mNativeUpdatesPaused;
   private long mInterval;
   private boolean mInFirstRun;
   private boolean mActive;
@@ -364,6 +365,30 @@ public class LocationHelper
     return mActive;
   }
 
+  /**
+   * Keeps listeners receiving fixes while a temporary host operation (such as
+   * Light Maps' hidden route-step probe) owns the native location pipeline.
+   * Unpausing publishes the latest saved fix to the native engine immediately.
+   */
+  @UiThread
+  public void setNativeUpdatesPaused(boolean paused)
+  {
+    if (mNativeUpdatesPaused == paused)
+      return;
+    mNativeUpdatesPaused = paused;
+    if (!paused && !mInFirstRun && mSavedLocation != null)
+      publishLocationToNative(mSavedLocation);
+  }
+
+  private void publishLocationToNative(@NonNull Location location)
+  {
+    final LocationCompatExtractor.Altitude altitude = LocationCompatExtractor.getAltitude(location);
+    LocationState.nativeLocationUpdated(
+        location.getTime(), location.getLatitude(), location.getLongitude(), location.getAccuracy(),
+        altitude != null ? altitude.altitude() : 0, altitude != null ? altitude.accuracy() : -1,
+        location.hasSpeed() ? location.getSpeed() : -1, location.hasBearing() ? location.getBearing() : -1);
+  }
+
   private void notifyLocationUpdated()
   {
     if (mSavedLocation == null)
@@ -391,12 +416,10 @@ public class LocationHelper
       Logger.d(TAG, "Location update is obtained and must be ignored, because the app is in a first run mode");
       return;
     }
+    if (mNativeUpdatesPaused)
+      return;
 
-    final LocationCompatExtractor.Altitude altitude = LocationCompatExtractor.getAltitude(location);
-    LocationState.nativeLocationUpdated(
-        location.getTime(), location.getLatitude(), location.getLongitude(), location.getAccuracy(),
-        altitude != null ? altitude.altitude() : 0, altitude != null ? altitude.accuracy() : -1,
-        location.hasSpeed() ? location.getSpeed() : -1, location.hasBearing() ? location.getBearing() : -1);
+    publishLocationToNative(location);
   }
 
   private void notifyLocationUpdateTimeout()

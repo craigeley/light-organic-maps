@@ -83,12 +83,29 @@ internal object RouteProbeSampler {
             }
         }
 
-        // Sharp bends: keep the apex and one point on either side of it.
-        for (i in 1 until n - 1) {
-            if (local[i] >= CURVATURE_DEG) {
-                selected[i - 1] = true
-                selected[i] = true
-                selected[i + 1] = true
+        // Consecutive bends over the threshold are one continuous curve. Keep
+        // its bracketing edges, strongest apex and midpoint rather than every
+        // point; isolated sharp turns still keep apex + both neighbours.
+        var curve = 1
+        while (curve < n - 1) {
+            if (local[curve] < CURVATURE_DEG) {
+                curve++
+                continue
+            }
+            val start = curve
+            while (curve < n - 1 && local[curve] >= CURVATURE_DEG) curve++
+            val end = curve - 1
+            selected[start - 1] = true
+            selected[start] = true
+            selected[end] = true
+            selected[end + 1] = true
+            if (end - start >= 4) {
+                var apex = start
+                for (x in start..end) {
+                    if (local[x] > local[apex]) apex = x
+                }
+                selected[apex] = true
+                selected[(start + end) / 2] = true
             }
         }
 

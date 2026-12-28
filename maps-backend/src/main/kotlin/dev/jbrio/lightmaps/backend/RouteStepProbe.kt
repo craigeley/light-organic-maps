@@ -2,6 +2,7 @@ package dev.jbrio.lightmaps.backend
 
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.util.Log
 import app.organicmaps.sdk.Framework
 import app.organicmaps.sdk.Map
@@ -48,6 +49,7 @@ internal class RouteStepProbe(private val host: RouteStepProbeHost) {
     private var legStartMeters = 0.0
     private var baseTime = 0L
     private var startedAtMs = 0L
+    private var startedAtUptimeMs = 0L
     private var lastInfo: RoutingInfo? = null
     private var lastInfoCum = 0.0
 
@@ -172,6 +174,7 @@ internal class RouteStepProbe(private val host: RouteStepProbeHost) {
         cumulative = RouteProbeSampler.cumulativeDistances(probePoints)
         indices = RouteProbeSampler.selectProbeIndices(probePoints, cumulative)
         startedAtMs = System.currentTimeMillis()
+        startedAtUptimeMs = SystemClock.uptimeMillis()
         Log.d(TAG, "Native step probe: ${indices.size}/${probePoints.size} samples")
         index = 0
         steps = mutableListOf()
@@ -252,6 +255,11 @@ internal class RouteStepProbe(private val host: RouteStepProbeHost) {
                 )
             }
             finish(token, steps.toList())
+            return
+        }
+        if (RouteProbeBudget.exceeded(SystemClock.uptimeMillis() - startedAtUptimeMs)) {
+            Log.w(TAG, "Native step probe budget reached at $index/${probeIndices.size} samples")
+            finish(token, steps.toList(), complete = false)
             return
         }
         val cursor = index

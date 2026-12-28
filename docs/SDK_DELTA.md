@@ -35,8 +35,9 @@ manifest capability forward and rerun the `sdk:client` tests and lint.
     `Framework.java`.
   - `MapView.java` / `MapController.java` expose the `DisplayType.Car` surface
     path and lifecycle callbacks used by `CarMapProjector`.
-  - `LocationHelper.java` exposes the saved fix and pausing/resuming around the
-    hidden route-step probe.
+  - `LocationHelper.java` exposes the saved fix and can pause only native
+    location forwarding while keeping the GPS provider (and app listeners)
+    running around the hidden route-step probe.
 - **Upgrade check:** reapply or upstream these surface-ownership guards before
   replacing `third_party/organicmaps`, then verify phone map, projected map,
   route probe and favourites on a device.
