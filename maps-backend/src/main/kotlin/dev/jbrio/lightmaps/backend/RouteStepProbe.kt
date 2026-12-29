@@ -368,10 +368,14 @@ internal class RouteStepProbe(private val host: RouteStepProbeHost) {
                 }
                 return@postDelayed
             }
+            // Clear the guard before asking the native controller to rebuild:
+            // a fast/cached rebuild can report onBuiltRoute synchronously and
+            // must not be dropped as if it were probe-internal work.
+            active = false
             val reset = runCatching {
                 RoutingController.get().resetToPlanningStateIfNavigating()
             }.getOrDefault(false)
-            active = false
+            Log.d(TAG, "Native step probe reset requested (rebuild=$reset)")
             host.resumeLocation()
             if (!reset) {
                 val controller = RoutingController.get()

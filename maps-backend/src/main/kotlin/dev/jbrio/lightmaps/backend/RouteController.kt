@@ -114,6 +114,7 @@ internal class RouteController(private val host: RouteHost) {
         }
 
         override fun onBuiltRoute() {
+            Log.d(TAG, "Native route built gen=$routeGeneration probeActive=${stepProbe.isActive}")
             if (stepProbe.isActive) return
             positionRetries = 0
             cancelPositionRetry()
@@ -150,6 +151,7 @@ internal class RouteController(private val host: RouteHost) {
 
         override fun onNavigationStarted() {
             if (stepProbe.isActive) return
+            Log.d(TAG, "Native navigation started")
             host.updateSnapshot { snapshot ->
                 val route = snapshot.route
                 val destination = snapshot.destination ?: routeDestination(route) ?: return@updateSnapshot snapshot
@@ -183,6 +185,7 @@ internal class RouteController(private val host: RouteHost) {
         }
 
         override fun onCommonBuildError(lastResultCode: Int, lastMissingMaps: Array<String>) {
+            Log.w(TAG, "Route build error code=$lastResultCode missing=${lastMissingMaps.size}")
             if (lastResultCode == ResultCodes.NO_POSITION && schedulePositionRetry()) return
             positionRetries = 0
             cancelPositionRetry()
@@ -559,6 +562,7 @@ internal class RouteController(private val host: RouteHost) {
         if (token != routeGeneration) return
         val route = host.snapshot().route as? RouteState.Planning ?: return
         if (route.phase == PlanningPhase.Ready && route.summary != null) return
+        Log.d(TAG, "Publishing route gen=$token steps=${route.steps.size} autoStart=$pendingAutoStart")
         val isTransit = route.profile == RouteProfile.Transit
         val transitInfo = if (isTransit) readTransitInfo() else null
         val summary = if (isTransit) readTransitSummary(transitInfo) else readSummary()
