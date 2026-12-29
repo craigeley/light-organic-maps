@@ -10,8 +10,8 @@ $env:JAVA_HOME = 'C:\Program Files\Eclipse Adoptium\jdk-21.0.11.10-hotspot'
 .\gradlew.bat :sdk:client:testDebugUnitTest :maps-backend:testDebugUnitTest :tool:testDebugUnitTest :tool:assembleDebug
 ```
 
-Result: `BUILD SUCCESSFUL`, 217 tests, 0 failures or errors (`sdk:client` 121,
-`maps-backend` 72, `tool` 24).
+Result: `BUILD SUCCESSFUL`, 222 tests, 0 failures or errors (`sdk:client` 121,
+`maps-backend` 76, `tool` 25).
 
 | Suite | Tests | What it covers |
 | --- | --- | --- |
@@ -27,13 +27,14 @@ Result: `BUILD SUCCESSFUL`, 217 tests, 0 failures or errors (`sdk:client` 121,
 | `PlaceStoreTest` (`maps-backend`) | 4 | Favorites/recents persistence, reload, limits, recents-only clear and legacy storage upgrade |
 | `CarCommandControllerTest` (`maps-backend`) | 4 | Unsupported car commands, direct projection/result commands, route start/stop from car buttons and recent cycling |
 | `VoiceGuidanceControllerTest` (`maps-backend`) | 3 | Persisted voice choice loaded into state, preference/snapshot/engine updates on change, and silence while disabled |
-| `RouteProbeSamplerTest` (`maps-backend`) | 7 | Thinned route-probe sampling, continuous-curve thinning, cumulative distances and step-interval selection |
+| `RouteProbeSamplerTest` (`maps-backend`) | 7 | Thinned route-probe sampling, continuous-curve and short-gap bend thinning, cumulative distances and step-interval selection |
+| `RouteProbePolicyTest` (`maps-backend`) | 4 | Skipping the probe and its second route build while moving or after a slow auto-start build |
 | `RouteProbeBudgetTest` (`maps-backend`) | 1 | The hidden route-step probe's time budget limit |
 | `RouteProbeResultPolicyTest` (`maps-backend`) | 4 | Complete vs incomplete probe step assembly and cache eligibility |
 | `RouteProbeCacheTest` (`maps-backend`) | 2 | Cache key sensitivity and bounded eviction |
 | `ManeuverIconTest` (`tool`) | 2 | Structured turn arrows overriding conflicting street names, with title fallback for restored routes |
 | `MapsCarAppTest` (`tool`) | 17 | Mapping `MapsSnapshot` to the Light Car state bundle: idle, search, results, route, transit, navigation and error states, projected map frames and projection errors, distance units, maneuver keys and search items |
-| `NavigationStepsUiTest` (`tool`) | 5 | Driving page manoeuvres, upcoming turns from the captured step list, hiding upcoming steps after arrival, and transit leg details |
+| `NavigationStepsUiTest` (`tool`) | 6 | Driving page manoeuvres, upcoming turns from the captured step list, live-only next-turn/arrival fallback, hiding upcoming steps after arrival, and transit leg details |
 | `sdk:client` suite (including `LightCarCallerPolicyTest`) | 121 | Existing SDK audio, NFC, USB and alert tests, plus the Light Car caller allowlist |
 
 ```powershell
@@ -302,9 +303,27 @@ SDK debug dependencies. The 32-bit x86 and ARM slices are excluded in
   publish the route instead of delaying route readiness indefinitely. Partial
   probes are not cached. The existing reset delay and cached-step fast path are
   unchanged.
-- Backend/tool tests and lint passed after these changes (217 total Light Maps
-  tests including `sdk:client`; 0 failures). No release or device run was done
-  for this change yet.
+- The post-probe rebuild now prepares fresh start/finish points from the real
+  fix and destination. The simulated drive previously reached the destination
+  and marked the native finish route point as passed, so the rebuild returned
+  `CANCELLED` and could leave moving routes at 100% indefinitely.
+- `RouteProbePolicy` skips the probe and its second native route build when the
+  user is moving or an auto-start route's initial build already took at least
+  1.5 s. The built route is published immediately and live guidance starts;
+  fast stationary planning still collects the full turn list. Live-only routes
+  show the next turn and arrival as the upcoming steps.
+- `RouteProbeSampler` now uses higher bend thresholds (8° local, 15° over
+  100 m) and clusters local bends separated by up to 15 m, keeping bracketing
+  points, apex and midpoint.
+- Backend/tool tests and lint passed after these changes (222 total Light Maps
+  tests including `sdk:client`; 0 failures), and the debug build was verified on
+  a Light Phone III while moving. In the final moving-route run the initial
+  native build took 13.9 s, then `Skipping step probe autoStart=true
+  buildMs=13900 moving=true` was logged and navigation started 167 ms later.
+  The earlier probe-enabled run spent 8.1 s on the initial build, 0.8 s on the
+  probe (`2282/5535 samples`) and another 8.8 s rebuilding. The
+  longer-route probe was not re-run on the device because moving auto-start
+  routes now take the fast path; sampler changes are covered by unit tests.
 
 ## Manifest and APK contents
 

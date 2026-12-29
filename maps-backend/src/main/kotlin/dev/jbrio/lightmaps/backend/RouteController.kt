@@ -44,6 +44,7 @@ internal class RouteController(private val host: RouteHost) {
     private var currentRouteProfile = RouteProfile.Car
     private var attachedRoutingHost = false
     private var lastLocationFixAtMs = 0L
+    private var routeBuildStartedAtUptimeMs = 0L
     private var positionRetries = 0
     private var positionRetryToken = -1
 
@@ -115,7 +116,15 @@ internal class RouteController(private val host: RouteHost) {
         }
 
         override fun onBuiltRoute() {
-            Log.d(TAG, "Native route built gen=$routeGeneration probeActive=${stepProbe.isActive}")
+            val buildDurationMs = if (routeBuildStartedAtUptimeMs == 0L) {
+                0L
+            } else {
+                (SystemClock.uptimeMillis() - routeBuildStartedAtUptimeMs).coerceAtLeast(0L)
+            }
+            Log.d(
+                TAG,
+                "Native route built gen=$routeGeneration probeActive=${stepProbe.isActive} buildMs=$buildDurationMs",
+            )
             if (stepProbe.isActive) return
             positionRetries = 0
             cancelPositionRetry()
@@ -138,6 +147,23 @@ internal class RouteController(private val host: RouteHost) {
                     // simulated walk and its follow-up rebuild entirely.
                     Log.d(TAG, "Route steps cache hit (${cached.size} steps)")
                     stepProbe.useCached(token, cached)
+                    publishBuiltRoute(token)
+                    return
+                }
+                val moving = host.snapshot().speedMps > RouteProbePolicy.MOVING_SPEED_MPS
+                if (RouteProbePolicy.shouldSkipStepProbe(
+                        autoStart = pendingAutoStart,
+                        buildDurationMs = buildDurationMs,
+                        moving = moving,
+                    )
+                ) {
+                    // A probe would force a second full native route build.
+                    // Publish this route now so live guidance starts moving.
+                    Log.d(
+                        TAG,
+                        "Skipping step probe autoStart=$pendingAutoStart buildMs=$buildDurationMs moving=$moving",
+                    )
+                    stepProbe.useCached(token, emptyList())
                     publishBuiltRoute(token)
                     return
                 }
@@ -374,6 +400,7 @@ internal class RouteController(private val host: RouteHost) {
                 notice = null,
             )
         }
+        routeBuildStartedAtUptimeMs = SystemClock.uptimeMillis()
         val prepared = runCatching {
             RoutingController.get().prepare(start, end, routerFor(profile))
         }
@@ -518,6 +545,7 @@ internal class RouteController(private val host: RouteHost) {
                 ),
             )
         }
+        routeBuildStartedAtUptimeMs = SystemClock.uptimeMillis()
         runCatching { RoutingController.get().setRouterType(routerFor(profile)) }
             .onFailure { error ->
                 Log.w(TAG, "Could not switch route profile: ${error.message}")

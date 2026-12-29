@@ -18,9 +18,10 @@ internal data class RoutePoint(val lat: Double, val lon: Double)
  * few samples needed to bracket it (a point before, around the apex, and after).
  */
 internal object RouteProbeSampler {
-    const val CURVATURE_DEG = 5.0
+    const val CURVATURE_DEG = 8.0
     const val WINDOW_METERS = 100.0
-    const val WINDOW_TURN_DEG = 10.0
+    const val WINDOW_TURN_DEG = 15.0
+    const val LOCAL_BEND_GAP_METERS = 15.0
 
     fun cumulativeDistances(points: List<RoutePoint>): DoubleArray {
         val cumulative = DoubleArray(points.size)
@@ -83,62 +84,86 @@ internal object RouteProbeSampler {
             }
         }
 
-        // Consecutive bends over the threshold are one continuous curve. Keep
-        // its bracketing edges, strongest apex and midpoint rather than every
-        // point; isolated sharp turns still keep apex + both neighbours.
-        var curve = 1
-        while (curve < n - 1) {
-            if (local[curve] < CURVATURE_DEG) {
-                curve++
-                continue
-            }
-            val start = curve
-            while (curve < n - 1 && local[curve] >= CURVATURE_DEG) curve++
-            val end = curve - 1
-            selected[start - 1] = true
-            selected[start] = true
-            selected[end] = true
-            selected[end + 1] = true
-            if (end - start >= 4) {
-                var apex = start
-                for (x in start..end) {
-                    if (local[x] > local[apex]) apex = x
-                }
-                selected[apex] = true
-                selected[(start + end) / 2] = true
-            }
-        }
+        // Local bends separated by only a short gap are one curve, not separate
+        // turns. Keep its bracketing edges, strongest apex and midpoint; an
+        // isolated sharp turn still keeps apex + both neighbours.
+        selectRuns(
+            candidates = BooleanArray(n) { local[it] >= CURVATURE_DEG },
+            cumulative = cumulative,
+            strength = local,
+            maxGapMeters = LOCAL_BEND_GAP_METERS,
+            selected = selected,
+        )
 
         // Gentle curves: the 100 m window flags a long run of points around
         // every bend. Keep only the run's bracketing edges, the strongest
         // window bend, and the midpoint, plus sharp apexes selected above.
-        var i = 1
-        while (i < n - 1) {
-            if (window[i] < WINDOW_TURN_DEG) {
-                i++
-                continue
-            }
-            val start = i
-            while (i < n - 1 && window[i] >= WINDOW_TURN_DEG) i++
-            val end = i - 1
-            selected[start - 1] = true
-            selected[start] = true
-            selected[end] = true
-            selected[end + 1] = true
-            if (end - start >= 4) {
-                var apex = start
-                for (x in start..end) {
-                    if (window[x] > window[apex]) apex = x
-                }
-                selected[apex] = true
-                selected[(start + end) / 2] = true
-            }
-        }
+        selectRuns(
+            candidates = BooleanArray(n) { window[it] >= WINDOW_TURN_DEG },
+            cumulative = cumulative,
+            strength = window,
+            maxGapMeters = 0.0,
+            selected = selected,
+        )
 
         val indices = ArrayList<Int>(n)
         for (index in 0 until n) {
             if (selected[index]) indices += index
         }
         return indices.toIntArray()
+    }
+
+    private fun selectRuns(
+        candidates: BooleanArray,
+        cumulative: DoubleArray,
+        strength: DoubleArray,
+        maxGapMeters: Double,
+        selected: BooleanArray,
+    ) {
+        val n = candidates.size
+        var cursor = 1
+        while (cursor < n - 1) {
+            if (!candidates[cursor]) {
+                cursor++
+                continue
+            }
+            val start = cursor
+            var end = cursor
+            cursor++
+            while (cursor < n - 1) {
+                if (candidates[cursor]) {
+                    end = cursor
+                    cursor++
+                    continue
+                }
+                if (maxGapMeters <= 0.0) break
+                var next = cursor
+                while (next < n - 1 && !candidates[next] &&
+                    cumulative[next] - cumulative[end] <= maxGapMeters
+                ) {
+                    next++
+                }
+                if (next < n - 1 && candidates[next] &&
+                    cumulative[next] - cumulative[end] <= maxGapMeters
+                ) {
+                    end = next
+                    cursor = next + 1
+                    continue
+                }
+                break
+            }
+            selected[start - 1] = true
+            selected[start] = true
+            selected[end] = true
+            selected[end + 1] = true
+            if (end - start >= 4) {
+                var apex = start
+                for (x in start..end) {
+                    if (strength[x] > strength[apex]) apex = x
+                }
+                selected[apex] = true
+                selected[(start + end) / 2] = true
+            }
+        }
     }
 }

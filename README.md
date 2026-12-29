@@ -148,8 +148,11 @@ Organic Maps patches and their upgrade checks.
 Local changes include:
 
 - A route probe reads every turn from the native router for the Steps page and
-  upcoming-turn display, then rebuilds the route for guidance. Transit routes
-  skip the probe and are shown as walking and riding legs.
+  upcoming-turn display, then rebuilds the route for guidance. Moving routes
+  and slow auto-start routes skip that second build so live guidance starts as
+  soon as the route is ready; their Steps page shows the live next turn and
+  arrival. Transit routes skip the probe and are shown as walking and riding
+  legs.
 - Native `Distance` values are converted to metres before formatting.
 - A Distance units setting chooses kilometres or miles; it defaults from the
   phone locale, persists across launches, and reformats route summaries,

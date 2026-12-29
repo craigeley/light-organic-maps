@@ -58,6 +58,18 @@ class NavigationStepsUiTest {
     }
 
     @Test
+    fun `live-only route still shows the next turn and arrival`() {
+        val live = RouteState.Navigating(
+            destination = place,
+            profile = RouteProfile.Car,
+            instruction = fullSteps[0],
+            nextInstruction = fullSteps[1],
+        )
+        assertEquals(listOf(fullSteps[1], RouteInstruction("Arrive at Pomona", "Destination reached")),
+            upcomingNavigationSteps(live, limit = 2))
+    }
+
+    @Test
     fun `transit legs show walking and ride details as separate facts`() {
         val walk = TransitLeg(TransitLegMode.Walk, distanceText = "350 m", durationSeconds = 4 * 60)
         assertEquals(listOf("350 m, 4 mins"), transitLegDetailLines(walk, imperial = false))

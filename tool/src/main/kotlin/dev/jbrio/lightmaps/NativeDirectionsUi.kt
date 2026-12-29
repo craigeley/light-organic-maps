@@ -188,7 +188,10 @@ internal fun upcomingNavigationSteps(
             }
             if (firstDifferent >= 0) all.drop(firstDifferent) else emptyList()
         }
-        route.nextInstruction?.title?.isNotBlank() == true -> listOfNotNull(route.nextInstruction)
+        route.nextInstruction?.title?.isNotBlank() == true -> listOfNotNull(
+            route.nextInstruction,
+            all.firstOrNull { it.maneuver == RouteManeuver.Arrival || it.title.startsWith("Arrive ", ignoreCase = true) },
+        )
         else -> emptyList()
     }
     return upcoming.filterNot { it.title.equals("Following route", ignoreCase = true) }.take(limit)
