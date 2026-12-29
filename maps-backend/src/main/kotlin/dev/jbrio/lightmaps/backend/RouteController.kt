@@ -86,6 +86,7 @@ internal class RouteController(private val host: RouteHost) {
         override fun usesImperialUnits(): Boolean = host.snapshot().distanceUnit.imperial
         override fun pauseLocation() = host.pauseLocationForProbe()
         override fun resumeLocation() = host.resumeLocationAfterProbe()
+        override fun rebuildRouteAfterProbe(): Boolean = this@RouteController.rebuildRouteAfterProbe()
         override fun publishBuiltRoute(token: Int) = this@RouteController.publishBuiltRoute(token)
     })
 
@@ -399,6 +400,35 @@ internal class RouteController(private val host: RouteHost) {
                 } else snapshot
             }
         }
+    }
+
+    /**
+     * Rebuilds the user-visible plan after the hidden probe simulation.
+     *
+     * The simulated drive marks the native finish point as passed, so a plain
+     * reset-to-planning rebuild is cancelled for missing route points. Fresh
+     * start/finish marks anchored at the user's real position and destination
+     * replace the temporary navigation session cleanly.
+     */
+    private fun rebuildRouteAfterProbe(): Boolean {
+        val route = host.snapshot().route as? RouteState.Planning ?: return false
+        val position = host.snapshot().myPosition ?: return false
+        val start = MapObject.createMapObject(
+            MapObject.MY_POSITION,
+            "My location",
+            "",
+            position.lat,
+            position.lon,
+        )
+        val end = MapObject.createMapObject(
+            MapObject.POI,
+            route.destination.title,
+            route.destination.detailText,
+            route.destination.lat,
+            route.destination.lon,
+        )
+        RoutingController.get().prepare(start, end, routerFor(route.profile))
+        return true
     }
 
     fun cancelPlanning() {

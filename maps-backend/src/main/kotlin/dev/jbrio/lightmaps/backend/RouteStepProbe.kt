@@ -19,6 +19,7 @@ internal interface RouteStepProbeHost {
     fun usesImperialUnits(): Boolean
     fun pauseLocation()
     fun resumeLocation()
+    fun rebuildRouteAfterProbe(): Boolean
     fun publishBuiltRoute(token: Int)
 }
 
@@ -368,19 +369,23 @@ internal class RouteStepProbe(private val host: RouteStepProbeHost) {
                 }
                 return@postDelayed
             }
-            // Clear the guard before asking the native controller to rebuild:
-            // a fast/cached rebuild can report onBuiltRoute synchronously and
-            // must not be dropped as if it were probe-internal work.
+            // The simulated drive reaches the destination, so native marks the
+            // finish route point as passed. Rebuilding the existing itinerary
+            // would drop that point and return CANCELLED. Prepare fresh
+            // start/finish points instead while the probe guard still absorbs
+            // the temporary navigation cancel callback.
+            val reset = runCatching { host.rebuildRouteAfterProbe() }.getOrDefault(false)
             active = false
-            val reset = runCatching {
-                RoutingController.get().resetToPlanningStateIfNavigating()
-            }.getOrDefault(false)
-            Log.d(TAG, "Native step probe reset requested (rebuild=$reset)")
+            Log.d(TAG, "Native step probe rebuild requested (started=$reset)")
             host.resumeLocation()
+            val controller = RoutingController.get()
             if (!reset) {
-                val controller = RoutingController.get()
                 val busy = runCatching { controller.isBuilding || controller.isNavigating }.getOrDefault(false)
                 if (!busy) host.publishBuiltRoute(token)
+            } else if (runCatching { controller.isBuilt }.getOrDefault(false)) {
+                // A synchronous build result was absorbed by the probe guard
+                // during prepare(); publish it instead of waiting forever.
+                host.publishBuiltRoute(token)
             }
         }, PROBE_RESET_DELAY_MS)
     }
