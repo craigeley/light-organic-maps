@@ -27,6 +27,22 @@ internal fun downloadActionFor(status: Int): DownloadAction = when (status) {
 }
 
 /**
+ * Route downloads intentionally skip terrain, which makes the engine report an
+ * up-to-date map as updatable until terrain arrives. Suppress that notice when
+ * the map itself is already the latest version.
+ */
+internal fun displayMapStatus(
+    id: String,
+    status: Int,
+    isLeaf: (String) -> Boolean,
+    hasLatestMap: (String) -> Boolean,
+): Int = if (status == CountryItem.STATUS_UPDATABLE && isLeaf(id) && hasLatestMap(id)) {
+    CountryItem.STATUS_DONE
+} else {
+    status
+}
+
+/**
  * Expands downloaded group nodes into the actual downloaded leaf maps. The
  * native my-maps list only returns top-level groups, so a downloaded state
  * such as West Virginia would otherwise be hidden inside United States of
@@ -292,12 +308,13 @@ internal class OfflineRegionController(
         val regions = items
             .filter { it.id.isNotBlank() && it.status != CountryItem.STATUS_UNKNOWN }
             .map { item ->
+                val status = displayStatus(item.id, item.status)
                 OfflineRegion(
                     id = item.id,
                     name = item.name.ifBlank { item.id },
                     sizeBytes = if (item.size > 0) item.size else item.downloadSize,
-                    status = item.status,
-                    progress = if (item.status == CountryItem.STATUS_PROGRESS) item.progress else if (item.status == CountryItem.STATUS_DONE || item.status == CountryItem.STATUS_UPDATABLE) 100f else 0f,
+                    status = status,
+                    progress = if (status == CountryItem.STATUS_PROGRESS) item.progress else if (status == CountryItem.STATUS_DONE || status == CountryItem.STATUS_UPDATABLE) 100f else 0f,
                     errorCode = item.errorCode,
                     parentName = item.directParentName.ifBlank { item.topmostParentName },
                 )
@@ -319,16 +336,17 @@ internal class OfflineRegionController(
     }
 
     private fun optionFor(id: String, matchedName: String, item: CountryItem): RegionOption {
+        val status = displayStatus(id, item.status)
         val current = host.snapshot().offline.matches.firstOrNull { it.id == id }
         val total = maxOf(item.downloadSize, current?.totalBytes ?: 0L)
-        val downloaded = if (current != null && current.status == item.status) {
+        val downloaded = if (current != null && current.status == status) {
             maxOf(item.downloadedBytes, current.downloadedBytes)
         } else item.downloadedBytes
         return RegionOption(
             id = id,
             name = item.name.ifBlank { matchedName.ifBlank { id } },
-            status = item.status,
-            progress = when (item.status) {
+            status = status,
+            progress = when (status) {
                 CountryItem.STATUS_DONE, CountryItem.STATUS_UPDATABLE -> 100f
                 CountryItem.STATUS_PROGRESS -> if (total > 0) (downloaded * 95.0 / total).toFloat().coerceIn(0f, 95f) else item.progress
                 else -> 0f
@@ -339,6 +357,13 @@ internal class OfflineRegionController(
             errorCode = item.errorCode,
         )
     }
+
+    private fun displayStatus(id: String, status: Int): Int = displayMapStatus(
+        id = id,
+        status = status,
+        isLeaf = { runCatching { MapManager.isLeaf(it) }.getOrDefault(false) },
+        hasLatestMap = { runCatching { MapManager.nativeHasLatestVersion(it) }.getOrDefault(false) },
+    )
 
     private fun regionName(id: String): String = runCatching {
         CountryItem.fill(id).name.takeIf { it.isNotBlank() } ?: id

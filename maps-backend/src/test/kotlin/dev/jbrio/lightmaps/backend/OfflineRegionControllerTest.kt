@@ -79,4 +79,44 @@ class OfflineRegionControllerTest {
         assertEquals(DownloadAction.Download, downloadActionFor(CountryItem.STATUS_DOWNLOADABLE))
         assertEquals(DownloadAction.Download, downloadActionFor(CountryItem.STATUS_DONE))
     }
+
+    @Test
+    fun `route map missing only terrain is shown as downloaded`() {
+        assertEquals(
+            CountryItem.STATUS_DONE,
+            displayMapStatus(
+                id = "US_West Virginia",
+                status = CountryItem.STATUS_UPDATABLE,
+                isLeaf = { true },
+                hasLatestMap = { true },
+            ),
+        )
+        assertEquals(
+            CountryItem.STATUS_UPDATABLE,
+            displayMapStatus(
+                id = "US_West Virginia",
+                status = CountryItem.STATUS_UPDATABLE,
+                isLeaf = { true },
+                hasLatestMap = { false },
+            ),
+        )
+        assertEquals(
+            CountryItem.STATUS_UPDATABLE,
+            displayMapStatus(
+                id = "United States of America",
+                status = CountryItem.STATUS_UPDATABLE,
+                isLeaf = { false },
+                hasLatestMap = { true },
+            ),
+        )
+        assertEquals(
+            CountryItem.STATUS_DONE,
+            displayMapStatus(
+                id = "US_West Virginia",
+                status = CountryItem.STATUS_DONE,
+                isLeaf = { true },
+                hasLatestMap = { false },
+            ),
+        )
+    }
 }
