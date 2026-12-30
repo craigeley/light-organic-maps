@@ -157,4 +157,4 @@ internal class LocationController(private val host: LocationHost) {
 
 /** Returns whether Organic Maps has a coarse or fine location permission in this process. */
 internal fun hasOrganicMapsLocationPermission(context: Context): Boolean =
-    LocationUtils.checkLocationPermission(context)
+    LocationUtils.checkFineLocationPermission(context) || LocationUtils.checkLocationPermission(context)

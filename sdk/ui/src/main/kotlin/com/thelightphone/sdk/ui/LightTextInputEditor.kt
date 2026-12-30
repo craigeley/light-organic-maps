@@ -8,7 +8,11 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.text.BasicSecureTextField
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.input.KeyboardActionHandler
+import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
@@ -23,13 +27,20 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.password
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
@@ -39,6 +50,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.compose.foundation.text.KeyboardOptions as SystemKeyboardOptions
 import com.thelightphone.lp3Keyboard.textentry.TextEntryAction
 import com.thelightphone.lp3Keyboard.textentry.TextEntryMode
 import com.thelightphone.lp3Keyboard.textentry.TextEntryPosition
@@ -363,6 +375,93 @@ fun LightTextInputEditor(
     )
 }
 
+/**
+ * [LightTextInputEditor] for the keyboard selected in Android settings (the system input method),
+ * instead of Light's embedded keyboard or keyboard app. The keyboard's own action key submits a
+ * [singleLine] editor.
+ */
+@Composable
+fun LightSystemTextInputEditor(
+    title: String,
+    state: TextFieldState,
+    onSubmit: (CharSequence) -> Unit,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+    submitLabel: String = "SUBMIT",
+    submitIcon: LightIconConfiguration? = null,
+    leftBottomBarItem: LightBottomBarItem? = null,
+    rightBottomBarItem: LightBottomBarItem? = null,
+    showBackButton: Boolean = true,
+    singleLine: Boolean = false,
+    autoCapitalize: Boolean = true,
+    password: Boolean = false,
+) {
+    TextInputEditorLayout(
+        title = title,
+        state = state,
+        onSubmit = onSubmit,
+        onBack = onBack,
+        input = EditorInput.System(autoCapitalize = autoCapitalize && !password),
+        modifier = modifier.imePadding(),
+        submitLabel = submitLabel,
+        submitIcon = submitIcon,
+        leftBottomBarItem = leftBottomBarItem,
+        rightBottomBarItem = rightBottomBarItem,
+        showBackButton = showBackButton,
+        singleLine = singleLine || password,
+        password = password,
+    )
+}
+
+/** the text of [TextInputEditorLayout] as a real text field, focused so the system keyboard opens */
+@Composable
+private fun SystemTextInput(
+    state: TextFieldState,
+    style: TextStyle,
+    singleLine: Boolean,
+    autoCapitalize: Boolean,
+    password: Boolean,
+    submitIcon: LightIconConfiguration?,
+    onSubmit: (CharSequence) -> Unit,
+) {
+    val focusRequester = remember { FocusRequester() }
+    val keyboard = LocalSoftwareKeyboardController.current
+    LaunchedEffect(focusRequester) {
+        focusRequester.requestFocus()
+        keyboard?.show()
+    }
+    val modifier = Modifier.fillMaxWidth().focusRequester(focusRequester)
+    val cursor = SolidColor(LightThemeTokens.colors.content)
+    val imeAction = when {
+        !singleLine -> ImeAction.Default
+        submitIcon == LightIcons.SEARCH -> ImeAction.Search
+        else -> ImeAction.Done
+    }
+    if (password) {
+        BasicSecureTextField(
+            state = state,
+            modifier = modifier,
+            textStyle = style,
+            cursorBrush = cursor,
+            keyboardOptions = SystemKeyboardOptions(keyboardType = KeyboardType.Password, imeAction = imeAction),
+            onKeyboardAction = { onSubmit(state.text) },
+        )
+    } else {
+        BasicTextField(
+            state = state,
+            modifier = modifier,
+            textStyle = style,
+            cursorBrush = cursor,
+            lineLimits = if (singleLine) TextFieldLineLimits.SingleLine else TextFieldLineLimits.Default,
+            keyboardOptions = SystemKeyboardOptions(
+                capitalization = if (autoCapitalize) KeyboardCapitalization.Sentences else KeyboardCapitalization.None,
+                imeAction = imeAction,
+            ),
+            onKeyboardAction = if (singleLine) KeyboardActionHandler { onSubmit(state.text) } else null,
+        )
+    }
+}
+
 /** how [TextInputEditorLayout] takes input */
 private sealed interface EditorInput {
     /** typing on the embedded LP3 keyboard, with a cursor the user can move by touching the text */
@@ -370,6 +469,9 @@ private sealed interface EditorInput {
 
     /** no keyboard: tapping the text calls [onTap], to reopen the keyboard app */
     class ReopenExternal(val onTap: () -> Unit) : EditorInput
+
+    /** typing with the system input method, through a real text field */
+    class System(val autoCapitalize: Boolean) : EditorInput
 }
 
 @Composable
@@ -414,6 +516,7 @@ private fun TextInputEditorLayout(
                     .padding(horizontal = 2f.gridUnitsAsDp())
                     .then(
                         when (input) {
+                            is EditorInput.System -> Modifier
                             is EditorInput.ReopenExternal -> Modifier.lightClickable(onClick = input.onTap)
                             is EditorInput.Embedded -> Modifier.pointerInput(Unit) {
                                 awaitEachGesture {
@@ -440,19 +543,29 @@ private fun TextInputEditorLayout(
                 contentAlignment = Alignment.TopStart,
             ) {
                 Column(modifier = Modifier.fillMaxWidth()) {
-                    // plain text, not a selectable field, so there's nothing to copy; a password
-                    // is masked one dot per char, so cursor offsets still line up with the text
-                    BasicText(
-                        text = if (password) PASSWORD_MASK_CHAR.toString().repeat(state.text.length) else state.text.toString(),
+                    if (input is EditorInput.System) SystemTextInput(
+                        state = state,
                         style = inputStyle,
-                        onTextLayout = { textLayout = it },
-                        maxLines = if (singleLine) 1 else Int.MAX_VALUE,
-                        softWrap = !singleLine,
-                        overflow = if (singleLine) TextOverflow.StartEllipsis else TextOverflow.Clip,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .then(if (password) Modifier.semantics { password() } else Modifier),
-                    )
+                        singleLine = singleLine,
+                        autoCapitalize = input.autoCapitalize,
+                        password = password,
+                        submitIcon = submitIcon,
+                        onSubmit = onSubmit,
+                    ) else {
+                        // plain text, not a selectable field, so there's nothing to copy; a password
+                        // is masked one dot per char, so cursor offsets still line up with the text
+                        BasicText(
+                            text = if (password) PASSWORD_MASK_CHAR.toString().repeat(state.text.length) else state.text.toString(),
+                            style = inputStyle,
+                            onTextLayout = { textLayout = it },
+                            maxLines = if (singleLine) 1 else Int.MAX_VALUE,
+                            softWrap = !singleLine,
+                            overflow = if (singleLine) TextOverflow.StartEllipsis else TextOverflow.Clip,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .then(if (password) Modifier.semantics { password() } else Modifier),
+                        )
+                    }
                     Spacer(
                         modifier = Modifier.height(
                             INPUT_UNDERLINE_GAP_GRID_UNITS.gridUnitsAsDp(),
@@ -504,7 +617,7 @@ private fun TextInputEditorLayout(
                     additionalBottomHeight = 5f.gridUnitsAsDp(),
                     bottomBar = bottomBar,
                 )
-                is EditorInput.ReopenExternal -> bottomBar()
+                is EditorInput.ReopenExternal, is EditorInput.System -> bottomBar()
             }
         }
     }

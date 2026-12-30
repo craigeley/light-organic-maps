@@ -400,7 +400,11 @@ object OrganicMapsBackend {
 
     // --------------------------------------------------------------- location
 
-    /** Called by the UI after Light's permission proxy reports the location permission state. */
+    /** Whether Android has granted this app coarse or fine location, however it was granted. */
+    fun hasLocationPermission(): Boolean =
+        context?.let(::hasOrganicMapsLocationPermission) ?: false
+
+    /** Called by the UI after it reads the location permission state. */
     fun onLocationPermissionChanged(granted: Boolean) {
         locationController.onPermissionChanged(granted)
         updateBackgroundService()

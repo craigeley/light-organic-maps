@@ -1,5 +1,6 @@
 package com.thelightphone.sdk
 
+import android.Manifest
 import android.app.Activity
 import android.content.ComponentName
 import android.content.Context
@@ -29,6 +30,7 @@ import kotlin.time.Duration.Companion.seconds
 
 private const val TAG = "LightServiceConnection"
 private const val DEFAULT_TOKEN = "no_auth"
+private const val PERMISSION_REQUEST_CODE = 10101
 
 internal object LightServiceConnection : ServiceConnection {
 
@@ -212,6 +214,10 @@ class PermissionRequestLauncher internal constructor(
     private val scope: CoroutineScope,
     private val permission: String
 ) {
+    /**
+     * Opens Light's permission screen, or Android's own permission dialog when LightOS refuses the
+     * request (e.g. a sideloaded tool it hasn't approved), isn't reachable, or can't show its screen.
+     */
     fun launch() {
         scope.launch {
             val result = callRemoteServiceMethod(
@@ -219,17 +225,35 @@ class PermissionRequestLauncher internal constructor(
                 Unit
             ).getOrElse {
                 Log.e(TAG, "Error fetching permission request component: $it")
+                requestFromAndroid()
                 return@launch
             }
             val componentName = ComponentName.unflattenFromString(result.componentName)
-            // we don't actually care about result, going to recheck through the server anyways
-            activity.startActivityForResult(
-                Intent().setComponent(componentName).putExtra(PERMISSION_NAME_KEY, permission),
-                10101
-            )
+            // we don't actually care about the result, callers recheck the permission themselves
+            runCatching {
+                activity.startActivityForResult(
+                    Intent().setComponent(componentName).putExtra(PERMISSION_NAME_KEY, permission),
+                    PERMISSION_REQUEST_CODE
+                )
+            }.onFailure {
+                Log.e(TAG, "Error opening Light's permission screen", it)
+                requestFromAndroid()
+            }
         }
     }
+
+    private fun requestFromAndroid() {
+        activity.requestPermissions(androidPermissionsFor(permission).toTypedArray(), PERMISSION_REQUEST_CODE)
+    }
 }
+
+/** Android 12+ ignores a fine location request that doesn't also ask for coarse location. */
+internal fun androidPermissionsFor(permission: String): List<String> =
+    if (permission == Manifest.permission.ACCESS_FINE_LOCATION) {
+        listOf(permission, Manifest.permission.ACCESS_COARSE_LOCATION)
+    } else {
+        listOf(permission)
+    }
 
 @Composable
 fun rememberPermissionRequestLauncher(

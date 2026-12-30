@@ -20,10 +20,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import com.thelightphone.sdk.SealedLightActivity
 import com.thelightphone.sdk.SimpleLightScreen
-import com.thelightphone.sdk.checkPermission
 import com.thelightphone.sdk.rememberPermissionRequestLauncher
-import com.thelightphone.sdk.shared.LightServiceMethod
-import com.thelightphone.sdk.shared.asKotlinResult
 import com.thelightphone.sdk.textentry.LightTextEditResult
 import com.thelightphone.sdk.ui.LightBarButton
 import com.thelightphone.sdk.ui.LightBottomBar
@@ -99,10 +96,9 @@ class MapScreen(sealedActivity: SealedLightActivity) : SimpleLightScreen<Unit>(s
         var pendingLocate by remember { mutableStateOf(false) }
         var pendingRoute by remember { mutableStateOf<LightPlace?>(null) }
 
-        suspend fun readLocationPermission(): Boolean =
-            checkPermission(Manifest.permission.ACCESS_FINE_LOCATION).asKotlinResult
-                .map { it.permissionResult == LightServiceMethod.GetPermission.Result.Granted }
-                .getOrDefault(false)
+        // Android is the source of truth: LightOS refuses permission queries from tools
+        // it has not approved, which must not be read as "location denied".
+        fun readLocationPermission(): Boolean = OrganicMapsBackend.hasLocationPermission()
 
         fun applyGranted() {
             hasLocationPermission = true

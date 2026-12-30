@@ -20,6 +20,12 @@ and what must be checked before upgrading either dependency.
   (`dev.jbrio.lightcar`). The development signing key is public, so package UID
   is the trust check rather than a signature permission.
 
+- `LightServiceConnection.kt`: `PermissionRequestLauncher` falls back to
+  Android's permission dialog when LightOS refuses or can't show its own.
+- `LightTextInputEditor.kt` adds `LightSystemTextInputEditor`, and
+  `SimpleLightScreen.editText` always uses it, so text is typed with the
+  keyboard selected in Android settings instead of Light's keyboard.
+
 **Upgrade check:** confirm whether upstream gained a supported car-app endpoint
 before applying a new `sdkVersion`; otherwise port the local client classes and
 manifest capability forward and rerun the `sdk:client` tests and lint.

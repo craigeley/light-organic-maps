@@ -38,8 +38,6 @@ import com.thelightphone.sdk.textentry.TextEditOptions
 import com.thelightphone.sdk.textentry.TextEditorScreen
 import com.thelightphone.sdk.ui.LightExternalTextEntry
 import com.thelightphone.sdk.ui.LightModalManager
-import com.thelightphone.sdk.ui.LightTextEntryActionIds
-import com.thelightphone.sdk.ui.lightTextEntryRequest
 import com.thelightphone.sdk.ui.LocalExternalTextEntry
 import com.thelightphone.sdk.ui.LocalHapticsEnabled
 import kotlinx.coroutines.CompletableDeferred
@@ -91,40 +89,10 @@ class LightActivity internal constructor() : ComponentActivity() {
     private val createdAt = android.os.SystemClock.elapsedRealtime()
 
     /**
-     * [SimpleLightScreen.editText]: straight into the keyboard app when there is one
-     * otherwise navigate to fallback [TextEditorScreen]
+     * [SimpleLightScreen.editText]: always opens [TextEditorScreen], which types with the keyboard
+     * selected in Android settings rather than Light's keyboard app.
      */
     internal suspend fun editText(options: TextEditOptions): LightTextEditResult {
-        val request = lightTextEntryRequest(
-            this,
-            options.title,
-            options.singleLine,
-            options.showBackButton,
-            options.submitLabel,
-            options.submitIcon,
-            options.leftBottomBarItem,
-            options.rightBottomBarItem,
-            options.autoCapitalize,
-            options.password,
-        )
-        if (request != null && externalTextEntry.isAvailable != false) {
-            when (val result = externalTextEntry.enterText(options.text, request)) {
-                is LightExternalTextEntry.Result.Saved -> {
-                    val text = if (options.singleLine || options.password) result.text.lines().joinToString(" ") else result.text
-                    return when (result.actionId) {
-                        LightTextEntryActionIds.SUBMIT -> LightTextEditResult.Submitted(text)
-                        LightTextEntryActionIds.LEFT -> options.leftBottomBarItem
-                            ?.let { LightTextEditResult.BottomBarItem(text, it) }
-                        LightTextEntryActionIds.RIGHT -> options.rightBottomBarItem
-                            ?.let { LightTextEditResult.BottomBarItem(text, it) }
-                        else -> null
-                    } ?: LightTextEditResult.Cancelled
-                }
-                LightExternalTextEntry.Result.Cancelled -> return LightTextEditResult.Cancelled
-                // no keyboard app after all, use the embedded keyboard
-                LightExternalTextEntry.Result.Unavailable -> Unit
-            }
-        }
         val result = CompletableDeferred<LightTextEditResult>()
         navigateTo(TextEditorScreen(SealedLightActivity(this), options, result))
         return result.await()
