@@ -18,6 +18,43 @@ internal interface OfflineRegionHost {
     fun refreshNavigationInfo()
 }
 
+internal enum class DownloadAction { Download, Retry, Update }
+
+internal fun downloadActionFor(status: Int): DownloadAction = when (status) {
+    CountryItem.STATUS_FAILED -> DownloadAction.Retry
+    CountryItem.STATUS_UPDATABLE -> DownloadAction.Update
+    else -> DownloadAction.Download
+}
+
+/**
+ * Expands downloaded group nodes into the actual downloaded leaf maps. The
+ * native my-maps list only returns top-level groups, so a downloaded state
+ * such as West Virginia would otherwise be hidden inside United States of
+ * America.
+ */
+internal fun collectDownloadedLeaves(
+    parentId: String?,
+    children: (String?) -> List<CountryItem>,
+    isLeaf: (String) -> Boolean,
+): List<CountryItem> {
+    val result = mutableListOf<CountryItem>()
+    val seen = mutableSetOf<String>()
+    fun visit(parent: String?) {
+        for (item in children(parent)) {
+            if (item.id.isBlank() || !seen.add(item.id)) continue
+            if (isLeaf(item.id)) {
+                result += item
+            } else {
+                val before = result.size
+                visit(item.id)
+                if (result.size == before) result += item
+            }
+        }
+    }
+    visit(parentId)
+    return result
+}
+
 /**
  * Owns downloaded-region listings, offline region search and map-download
  * progress. Download callbacks arrive on the main thread like the rest of the
@@ -62,14 +99,19 @@ internal class OfflineRegionController(
 
         override fun onProgress(countryId: String, progress: MapManager.Progress) {
             host.updateSnapshot { snapshot ->
+                val downloadedBytes = progress.downloadedBytes
+                val totalBytes = progress.totalBytes
+                val percent = if (totalBytes > 0) {
+                    (downloadedBytes * 95.0 / totalBytes).toFloat().coerceIn(0f, 95f)
+                } else {
+                    null
+                }
                 val matches = snapshot.offline.matches.map { option ->
                     if (option.id == countryId) {
-                        val downloaded = progress.downloadedBytes
-                        val total = progress.totalBytes
                         option.copy(
-                            downloadedBytes = downloaded,
-                            totalBytes = total,
-                            progress = if (total > 0) (downloaded * 95.0 / total).toFloat().coerceIn(0f, 95f) else option.progress,
+                            downloadedBytes = downloadedBytes,
+                            totalBytes = totalBytes,
+                            progress = percent ?: option.progress,
                             status = if (option.status == CountryItem.STATUS_ENQUEUED ||
                                 option.status == CountryItem.STATUS_DOWNLOADABLE ||
                                 option.status == CountryItem.STATUS_UNKNOWN
@@ -81,7 +123,12 @@ internal class OfflineRegionController(
                         )
                     } else option
                 }
-                snapshot.copy(offline = snapshot.offline.copy(matches = matches))
+                val regions = snapshot.offline.downloaded.map { region ->
+                    if (region.id == countryId && region.status == CountryItem.STATUS_PROGRESS && percent != null) {
+                        region.copy(progress = percent)
+                    } else region
+                }
+                snapshot.copy(offline = snapshot.offline.copy(matches = matches, downloaded = regions))
             }
         }
     }
@@ -149,22 +196,38 @@ internal class OfflineRegionController(
 
     fun downloadRegion(regionId: String) {
         if (regionId.isBlank()) return
-        runCatching { MapManager.startDownload(regionId) }
-            .onFailure { Log.w(TAG, "Could not start map download: ${it.message}") }
+        val appContext = host.appContext() ?: return
+        val status = host.snapshot().offline.matches.firstOrNull { it.id == regionId }?.status
+            ?: runCatching { CountryItem.fill(regionId).status }.getOrDefault(CountryItem.STATUS_UNKNOWN)
+        runCatching {
+            when (downloadActionFor(status)) {
+                DownloadAction.Download -> MapsDownloadService.startDownload(appContext, regionId)
+                DownloadAction.Retry -> MapsDownloadService.startRetry(appContext, regionId)
+                DownloadAction.Update -> MapsDownloadService.startUpdate(appContext, regionId)
+            }
+        }.onFailure {
+            Log.w(TAG, "Could not start map download: ${it.message}")
+            host.updateSnapshot { it.copy(notice = "Could not start map download") }
+            return
+        }
         host.updateSnapshot { snapshot ->
             val matches = snapshot.offline.matches.map {
-                if (it.id == regionId && it.status == CountryItem.STATUS_DOWNLOADABLE) {
+                val startable = it.status == CountryItem.STATUS_DOWNLOADABLE ||
+                    it.status == CountryItem.STATUS_FAILED ||
+                    it.status == CountryItem.STATUS_UPDATABLE
+                if (it.id == regionId && startable) {
                     it.copy(status = CountryItem.STATUS_ENQUEUED)
                 } else it
             }
             snapshot.copy(offline = snapshot.offline.copy(matches = matches))
         }
-        refreshRegionMatches()
+        handler.postDelayed({ refreshAll() }, TASK_RECONCILE_MS)
     }
 
     fun downloadMissingMaps() {
         val route = host.snapshot().route as? RouteState.Planning ?: return
         if (route.missingMaps.isEmpty()) return
+        val appContext = host.appContext() ?: return
         // This replaces any active region search with the route's needed maps;
         // stale region-search replies must not overwrite this list.
         cancelSearchTimeout()
@@ -188,11 +251,13 @@ internal class OfflineRegionController(
                 ),
             )
         }
-        runCatching { MapManager.startDownload(route.missingMaps.toTypedArray(), false) }
-            .onFailure {
-                Log.w(TAG, "Could not download missing maps: ${it.message}")
-                refreshRegionMatches()
-            }
+        runCatching {
+            MapsDownloadService.startDownload(appContext, route.missingMaps.toTypedArray(), false)
+        }.onFailure {
+            Log.w(TAG, "Could not download missing maps: ${it.message}")
+            host.updateSnapshot { it.copy(notice = "Could not start map download") }
+            refreshRegionMatches()
+        }
     }
 
     fun cancelRegionDownload(regionId: String) {
@@ -213,9 +278,17 @@ internal class OfflineRegionController(
 
     private fun refreshDownloadedRegions() {
         if (!host.snapshot().backendReady) return
-        val items = mutableListOf<CountryItem>()
-        runCatching { MapManager.nativeListItems(null, 0.0, 0.0, false, true, items) }
-            .onFailure { Log.w(TAG, "Could not read downloaded maps: ${it.message}"); return }
+        val items = runCatching {
+            collectDownloadedLeaves(
+                parentId = null,
+                children = { parent ->
+                    val children = mutableListOf<CountryItem>()
+                    MapManager.nativeListItems(parent, 0.0, 0.0, false, true, children)
+                    children
+                },
+                isLeaf = { id -> MapManager.isLeaf(id) },
+            )
+        }.onFailure { Log.w(TAG, "Could not read downloaded maps: ${it.message}") }.getOrNull() ?: return
         val regions = items
             .filter { it.id.isNotBlank() && it.status != CountryItem.STATUS_UNKNOWN }
             .map { item ->
@@ -225,6 +298,8 @@ internal class OfflineRegionController(
                     sizeBytes = if (item.size > 0) item.size else item.downloadSize,
                     status = item.status,
                     progress = if (item.status == CountryItem.STATUS_PROGRESS) item.progress else if (item.status == CountryItem.STATUS_DONE || item.status == CountryItem.STATUS_UPDATABLE) 100f else 0f,
+                    errorCode = item.errorCode,
+                    parentName = item.directParentName.ifBlank { item.topmostParentName },
                 )
             }
             .sortedBy { it.name.lowercase(Locale.getDefault()) }
@@ -261,6 +336,7 @@ internal class OfflineRegionController(
             sizeBytes = maxOf(item.size, item.downloadSize),
             downloadedBytes = downloaded,
             totalBytes = total,
+            errorCode = item.errorCode,
         )
     }
 
@@ -276,5 +352,6 @@ internal class OfflineRegionController(
     private companion object {
         const val TAG = "LightMaps"
         const val REGION_SEARCH_TIMEOUT_MS = 7_000L
+        const val TASK_RECONCILE_MS = 1_000L
     }
 }

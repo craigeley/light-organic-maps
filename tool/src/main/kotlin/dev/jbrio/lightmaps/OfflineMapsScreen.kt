@@ -217,29 +217,49 @@ private fun LazyListScope.DownloadedRegions(offline: OfflineState, onRemove: (Of
 
 @Composable
 private fun DownloadedRegionRow(region: OfflineRegion, onRemove: () -> Unit) {
+    val active = region.status == 1 || region.status == 2 || region.status == 3
     val status = when (region.status) {
+        1 -> "Downloading ${region.progress.toInt().coerceIn(0, 100)}%"
+        2 -> "Preparing…"
+        3 -> "Waiting…"
+        4 -> regionErrorText(region.errorCode)
         5 -> "Update available"
         6 -> "Offline"
+        8 -> "Partly downloaded"
         else -> "Installed"
     }
     val details = buildList {
+        region.parentName.takeIf { it.isNotBlank() }?.let(::add)
         add(status)
         formatBytes(region.sizeBytes).takeIf { it.isNotBlank() }?.let(::add)
     }
     val installed = (region.status == 5 || region.status == 6) && !region.id.startsWith("World")
+    val action = when {
+        active -> "Stop"
+        region.status == 4 -> "Retry"
+        region.status == 5 -> "Update"
+        else -> ""
+    }
     DirectionsListRow(
         title = region.name,
         details = details,
-        trailing = if (region.status == 5) "Update" else "",
+        trailing = action,
         trailingIcon = if (installed) LightIcons.DELETE else null,
         trailingDescription = if (installed) "Remove ${region.name}" else "",
         onTrailingClick = if (installed) onRemove else null,
         onClick = when {
-            region.status == 5 -> { { OrganicMapsBackend.downloadRegion(region.id) } }
+            active -> { { OrganicMapsBackend.cancelRegionDownload(region.id) } }
+            region.status == 4 || region.status == 5 -> { { OrganicMapsBackend.downloadRegion(region.id) } }
             installed -> onRemove
             else -> null
         },
     )
+}
+
+private fun regionErrorText(errorCode: Int): String = when (errorCode) {
+    2 -> "Not enough storage"
+    3 -> "No internet connection"
+    else -> "Download failed"
 }
 
 private fun LazyListScope.RegionResults(offline: OfflineState) {
@@ -297,7 +317,7 @@ private fun RegionResultRow(region: RegionOption) {
         1 -> "Downloading ${region.progress.toInt().coerceIn(0, 100)}%"
         2 -> "Preparing…"
         3 -> "Waiting…"
-        4 -> "Download failed"
+        4 -> regionErrorText(region.errorCode)
         5 -> "Update available"
         6 -> "Downloaded"
         else -> "Available"

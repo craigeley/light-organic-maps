@@ -10,13 +10,13 @@ $env:JAVA_HOME = 'C:\Program Files\Eclipse Adoptium\jdk-21.0.11.10-hotspot'
 .\gradlew.bat :sdk:client:testDebugUnitTest :maps-backend:testDebugUnitTest :tool:testDebugUnitTest :tool:assembleDebug
 ```
 
-Result: `BUILD SUCCESSFUL`, 224 tests, 0 failures or errors (`sdk:client` 121,
-`maps-backend` 78, `tool` 25).
+Result: `BUILD SUCCESSFUL`, 226 tests, 0 failures or errors (`sdk:client` 121,
+`maps-backend` 80, `tool` 25).
 
 | Suite | Tests | What it covers |
 | --- | --- | --- |
 | `MapsModelsTest` (`maps-backend`) | 18 | Distance and duration formatting, distance-unit conversion/reformatting, native `Distance` unit conversion, route summaries, transit distance/leg formatting, profile cycling, place details, and Light Car command planning including the supported command set |
-| `OfflineRegionControllerTest` (`maps-backend`) | 2 | Downloaded-region removal delegates to the native map manager and refreshes navigation; blank IDs and bundled World maps are ignored |
+| `OfflineRegionControllerTest` (`maps-backend`) | 4 | Downloaded-region removal, blank/World guards, flattening nested downloaded groups into leaf areas, and failed/updatable download actions |
 | `MapsStateSplitTest` (`maps-backend`) | 5 | Narrow snapshot slices carry their fields, and location, guidance, preference, projection or projection-error updates leave unrelated slices unchanged |
 | `CarMapProjectorStatsTest` (`maps-backend`) | 2 | Projection frame/byte/rate/viewport counters, summary output, active-time accumulation and reset between runs |
 | `CarMapPacingTest` (`maps-backend`) | 5 | Navigation, gesture, live-follow and idle frame pacing, pulse deadlines, and the idle-pause grace period for projected map frames |
@@ -358,6 +358,24 @@ SDK debug dependencies. The 32-bit x86 and ARM slices are excluded in
   `:tool:testDebugUnitTest` (25 tests), `:maps-backend:lintDebug` and
   `:tool:lintDebug` passed. Device removal of a downloaded region remains to be
   checked.
+
+### Downloaded map listing and download reliability
+
+- The Offline maps downloaded list now expands downloaded group nodes into
+  their leaf maps, so a manually downloaded state such as West Virginia appears
+  by name instead of hiding under United States of America. Leaf rows show the
+  parent region and can be removed individually once installed.
+- Download progress and failures show on the downloaded list too, with Stop,
+  Retry and Update actions. Failure details distinguish no internet connection,
+  insufficient storage and generic download failures.
+- Map downloads start, retry and update through a `dataSync` foreground service
+  with a bounded partial wake lock, keeping the queue alive while the Maps UI is
+  in the background or the screen is off. Retry uses `MapManager.retryDownload`
+  and updates use `MapManager.startUpdate` instead of re-downloading.
+- Verification: `:maps-backend:testDebugUnitTest` (80 tests),
+  `:tool:testDebugUnitTest` (25 tests), `:maps-backend:lintDebug` and
+  `:tool:lintDebug` passed. Device checks for a fresh download, background
+  completion and the West Virginia listing remain outstanding.
 
 ## Manifest and APK contents
 

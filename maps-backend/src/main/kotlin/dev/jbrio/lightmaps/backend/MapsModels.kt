@@ -172,6 +172,8 @@ data class OfflineRegion(
     val sizeBytes: Long = 0L,
     val status: Int = 0,
     val progress: Float = 0f,
+    val errorCode: Int = 0,
+    val parentName: String = "",
 )
 
 data class RegionOption(
@@ -182,6 +184,7 @@ data class RegionOption(
     val sizeBytes: Long = 0L,
     val downloadedBytes: Long = 0L,
     val totalBytes: Long = 0L,
+    val errorCode: Int = 0,
 )
 
 data class OfflineState(

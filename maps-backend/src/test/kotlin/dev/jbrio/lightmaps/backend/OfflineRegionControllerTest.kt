@@ -1,6 +1,7 @@
 package dev.jbrio.lightmaps.backend
 
 import android.content.Context
+import app.organicmaps.sdk.downloader.CountryItem
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -38,5 +39,44 @@ class OfflineRegionControllerTest {
         controller.deleteRegion("World")
         assertEquals(emptyList(), deleted)
         assertEquals(0, host.navigationRefreshes)
+    }
+
+    @Test
+    fun `downloaded regions flatten nested groups into leaf areas`() {
+        val usa = CountryItem("United States of America").apply {
+            name = "United States of America"
+            totalChildCount = 53
+        }
+        val virginia = CountryItem("Virginia").apply {
+            name = "Virginia"
+            totalChildCount = 5
+        }
+        val westVirginia = CountryItem("US_West Virginia").apply {
+            name = "West Virginia"
+            directParentName = "United States of America"
+        }
+        val richmond = CountryItem("Virginia_Richmond").apply {
+            name = "Richmond"
+            directParentName = "Virginia"
+        }
+        val children = mapOf<String?, List<CountryItem>>(
+            null to listOf(usa),
+            "United States of America" to listOf(westVirginia, virginia),
+            "Virginia" to listOf(richmond),
+        )
+        val leaves = collectDownloadedLeaves(
+            parentId = null,
+            children = { children[it].orEmpty() },
+            isLeaf = { it != usa.id && it != virginia.id },
+        )
+        assertEquals(listOf("US_West Virginia", "Virginia_Richmond"), leaves.map { it.id })
+    }
+
+    @Test
+    fun `failed and updatable regions use retry and update actions`() {
+        assertEquals(DownloadAction.Retry, downloadActionFor(CountryItem.STATUS_FAILED))
+        assertEquals(DownloadAction.Update, downloadActionFor(CountryItem.STATUS_UPDATABLE))
+        assertEquals(DownloadAction.Download, downloadActionFor(CountryItem.STATUS_DOWNLOADABLE))
+        assertEquals(DownloadAction.Download, downloadActionFor(CountryItem.STATUS_DONE))
     }
 }
