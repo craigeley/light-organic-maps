@@ -320,6 +320,7 @@ private fun RegionResultRow(region: RegionOption) {
         4 -> regionErrorText(region.errorCode)
         5 -> "Update available"
         6 -> "Downloaded"
+        8 -> "Partly downloaded"
         else -> "Available"
     }
     val details = buildList {

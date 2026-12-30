@@ -140,7 +140,7 @@ class MapsDownloadService : Service(), MapManager.StorageCallback {
     }
 
     override fun onDestroy() {
-        releaseWakeLock()
+        finishForeground()
         if (subscriptionSlot > 0) MapManager.nativeUnsubscribe(subscriptionSlot)
         subscriptionSlot = 0
         super.onDestroy()

@@ -258,6 +258,7 @@ internal class RouteController(private val host: RouteHost) {
                             profile = route.profile,
                             phase = PlanningPhase.Ready,
                             summary = route.summary,
+                            steps = route.steps,
                         ),
                         notice = "Navigation could not start",
                     )
@@ -591,11 +592,13 @@ internal class RouteController(private val host: RouteHost) {
     }
 
     private fun finishNavigation(notice: String?) {
+        if (host.snapshot().route !is RouteState.Navigating) return
         cancelPositionRetry()
         positionRetries = 0
         mainHandler.removeCallbacks(navigationRefreshPoll)
         if (notice != "You have arrived") host.stopVoiceGuidance()
         host.updateSnapshot { snapshot ->
+            if (snapshot.route !is RouteState.Navigating) return@updateSnapshot snapshot
             snapshot.copy(
                 route = RouteState.None,
                 speedLimitMps = -1f,

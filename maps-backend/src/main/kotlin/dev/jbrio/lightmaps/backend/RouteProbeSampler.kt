@@ -53,7 +53,8 @@ internal object RouteProbeSampler {
         val phi2 = Math.toRadians(to.lat)
         val dPhi = Math.toRadians(to.lat - from.lat)
         val dLambda = Math.toRadians(to.lon - from.lon)
-        val a = sin(dPhi / 2) * sin(dPhi / 2) + cos(phi1) * cos(phi2) * sin(dLambda / 2) * sin(dLambda / 2)
+        val a = (sin(dPhi / 2) * sin(dPhi / 2) +
+            cos(phi1) * cos(phi2) * sin(dLambda / 2) * sin(dLambda / 2)).coerceIn(0.0, 1.0)
         return 2 * r * atan2(sqrt(a), sqrt(1 - a))
     }
 

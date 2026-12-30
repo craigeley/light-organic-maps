@@ -2,8 +2,11 @@ package dev.jbrio.lightmaps.backend
 
 import android.content.Context
 import android.graphics.Color
+import android.os.Handler
+import android.os.Looper
 import android.util.TypedValue
 import android.view.Gravity
+import android.view.SurfaceHolder
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
@@ -22,11 +25,10 @@ import java.util.concurrent.atomic.AtomicBoolean
  * Hosts the shared MapView in a container with a native attribution overlay.
  * The overlay stays above the SurfaceView in the Android view hierarchy.
  */
-fun mapHostContainer(viewContext: Context, mapView: MapView): FrameLayout {
+fun mapHostContainer(viewContext: Context): FrameLayout {
     val container = FrameLayout(viewContext).apply {
         setBackgroundColor(Color.BLACK)
     }
-    (mapView.parent as? ViewGroup)?.removeView(mapView)
     val density = viewContext.resources.displayMetrics.density
     val attribution = TextView(viewContext).apply {
         text = viewContext.getString(R.string.maps_attribution)
@@ -46,7 +48,7 @@ fun mapHostContainer(viewContext: Context, mapView: MapView): FrameLayout {
             setMargins((8 * density).toInt(), 0, 0, (6 * density).toInt())
         },
     )
-    attachMapViewWhenLaidOut(container, mapView)
+    OrganicMapHostHolder.attachWhenReady(container)
     return container
 }
 
@@ -190,28 +192,117 @@ class OrganicMapHost(context: Context, private val onGraphicsError: (String) -> 
  * Map instance to the same process-wide engine and losing the rendered surface.
  */
 object OrganicMapHostHolder {
+    private val mainHandler = Handler(Looper.getMainLooper())
     private var host: OrganicMapHost? = null
+    private var pendingContainer: FrameLayout? = null
+    private var waitingSurface: SurfaceHolder? = null
 
-    /** Returns the single map view, creating it on first use. Main thread only. */
+    /** Waits until [container] is laid out, then attaches the shared map view. Main thread only. */
     @Synchronized
-    fun acquire(context: Context): MapView {
+    fun attachWhenReady(container: FrameLayout) {
+        if (container.isAttachedToWindow && container.width > 0 && container.height > 0) {
+            attach(container)
+            return
+        }
+        container.addOnLayoutChangeListener(object : View.OnLayoutChangeListener {
+            override fun onLayoutChange(
+                view: View,
+                left: Int,
+                top: Int,
+                right: Int,
+                bottom: Int,
+                oldLeft: Int,
+                oldTop: Int,
+                oldRight: Int,
+                oldBottom: Int,
+            ) {
+                if (view.width > 0 && view.height > 0 && view.isAttachedToWindow) {
+                    view.removeOnLayoutChangeListener(this)
+                    view.post { attachWhenReady(container) }
+                }
+            }
+        })
+    }
+
+    /**
+     * Moves the single MapView into [container]. When the previous surface is
+     * still alive, wait for its surfaceDestroyed callback before attaching the
+     * new one so the GPU never sees overlapping swap chains (Adreno resource
+     * deadlocks otherwise).
+     */
+    private fun attach(container: FrameLayout) {
+        if (!container.isAttachedToWindow || container.width <= 0 || container.height <= 0) return
         val existing = host
-        if (existing != null && !existing.view.isAttachedToWindow) {
-            (existing.view.parent as? android.view.ViewGroup)?.removeView(existing.view)
-            return existing.view
+        if (existing == null) {
+            val created = OrganicMapHost(container.context.applicationContext) { message ->
+                OrganicMapsBackend.postNotice(message)
+            }
+            host = created
+            placeView(container, created.view)
+            return
         }
-        // The old MapView is still attached to another screen. Detach it
-        // first so its SurfaceView can tear down cleanly, then create a fresh
-        // host instead of reparenting a live surface between two screens.
-        existing?.let { old ->
-            (old.view.parent as? android.view.ViewGroup)?.removeView(old.view)
-            old.destroy()
+        val view = existing.view
+        if (view.parent === container) return
+        if (waitingSurface != null) {
+            pendingContainer = container
+            return
         }
-        val created = OrganicMapHost(context.applicationContext) { message ->
-            OrganicMapsBackend.postNotice(message)
+        val surfaceHolder = view.holder
+        if (surfaceHolder.surface?.isValid == true) {
+            pendingContainer = container
+            waitingSurface = surfaceHolder
+            val callback = object : SurfaceHolder.Callback {
+                override fun surfaceCreated(holder: SurfaceHolder) = Unit
+                override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) = Unit
+                override fun surfaceDestroyed(holder: SurfaceHolder) {
+                    runCatching { holder.removeCallback(this) }
+                    synchronized(this@OrganicMapHostHolder) {
+                        if (waitingSurface !== holder) return
+                        waitingSurface = null
+                    }
+                    mainHandler.post { finishPendingAttach(view) }
+                }
+            }
+            surfaceHolder.addCallback(callback)
+            (view.parent as? ViewGroup)?.removeView(view)
+            return
         }
-        host = created
-        return created.view
+        (view.parent as? ViewGroup)?.removeView(view)
+        placeView(container, view)
+    }
+
+    private fun finishPendingAttach(view: MapView) {
+        val target = synchronized(this) {
+            val pending = pendingContainer
+            pendingContainer = null
+            pending
+        } ?: return
+        if (!target.isAttachedToWindow) return
+        attachWhenReady(target)
+    }
+
+    private fun placeView(container: FrameLayout, view: MapView) {
+        if (view.parent === container) return
+        (view.parent as? ViewGroup)?.removeView(view)
+        val width = container.width
+        val height = container.height
+        if (width <= 0 || height <= 0) {
+            attachWhenReady(container)
+            return
+        }
+        view.measure(
+            View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY),
+        )
+        view.layout(0, 0, width, height)
+        container.addView(
+            view,
+            0,
+            FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT,
+            ),
+        )
     }
 
     /**
@@ -221,6 +312,7 @@ object OrganicMapHostHolder {
      */
     @Synchronized
     fun detachForProjection() {
+        pendingContainer = null
         host?.detachFromWindow()
     }
 }

@@ -47,7 +47,6 @@ import com.thelightphone.sdk.ui.LightThemeTokens
 import com.thelightphone.sdk.ui.gridUnitsAsDp
 import com.thelightphone.sdk.ui.verticalGridUnitsAsDp
 import dev.jbrio.lightmaps.backend.LightPlace
-import dev.jbrio.lightmaps.backend.OrganicMapHostHolder
 import dev.jbrio.lightmaps.backend.OrganicMapsBackend
 import dev.jbrio.lightmaps.backend.RouteProfile
 import dev.jbrio.lightmaps.backend.RouteState
@@ -230,7 +229,7 @@ class MapsHomeScreen(sealedActivity: SealedLightActivity) : SimpleLightScreen<Un
                     val routeState = navigation.route
                     val imperial = settings.distanceUnit.imperial
                     if (routeState is RouteState.Navigating) {
-                        if (inlineMap) {
+                        if (inlineMap && showInlineMap) {
                             DirectionsTopBar(
                                 leftButton = LightBarButton.LightIcon(
                                     icon = LightIcons.BACK,
@@ -351,7 +350,7 @@ class MapsHomeScreen(sealedActivity: SealedLightActivity) : SimpleLightScreen<Un
                     AndroidView(
                         modifier = mapModifier,
                         factory = { viewContext ->
-                            mapHostContainer(viewContext, OrganicMapHostHolder.acquire(viewContext))
+                            mapHostContainer(viewContext)
                         },
                     )
                 }

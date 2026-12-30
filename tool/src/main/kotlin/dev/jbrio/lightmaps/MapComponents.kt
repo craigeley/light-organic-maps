@@ -15,7 +15,6 @@ import com.thelightphone.sdk.ui.LightTextVariant
 import com.thelightphone.sdk.ui.LightThemeTokens
 import com.thelightphone.sdk.ui.gridUnitsAsDp
 import com.thelightphone.sdk.ui.verticalGridUnitsAsDp
-import dev.jbrio.lightmaps.backend.OrganicMapHostHolder
 import dev.jbrio.lightmaps.backend.ProjectionSnapshot
 import dev.jbrio.lightmaps.backend.mapHostContainer
 import androidx.compose.ui.text.style.TextAlign
@@ -51,11 +50,9 @@ internal fun BoxScope.MapCanvas(projection: ProjectionSnapshot) {
         AndroidView(
             modifier = Modifier.fillMaxSize(),
             factory = { viewContext ->
-                // Organic Maps keeps one MapView for the process. Compose may
-                // create a new AndroidViewHolder before the old MapScreen is
-                // disposed; acquire the shared MapView and let the container
-                // host it.
-                mapHostContainer(viewContext, OrganicMapHostHolder.acquire(viewContext))
+                // Organic Maps keeps one MapView for the process; the container
+                // hands it over once the previous screen's surface is released.
+                mapHostContainer(viewContext)
             },
         )
     } else {

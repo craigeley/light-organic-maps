@@ -26,24 +26,24 @@ internal interface SearchHost {
 
 /** Runs offline place search and maps native results to [SearchState]. */
 internal class SearchController(private val host: SearchHost) {
-    private val handler = Handler(Looper.getMainLooper())
+    private val handler by lazy { Handler(Looper.getMainLooper()) }
     private var timestamp = 0L
     private var timeout: Runnable? = null
 
     val listener = object : SearchListener {
         override fun onResultsUpdate(results: Array<SearchResult>, timestamp: Long) {
             if (timestamp != this@SearchController.timestamp) return
-            val current = host.snapshot().search as? SearchState.Searching ?: return
+            val current = activeQuery(host.snapshot().search) ?: return
             val hits = results.mapIndexedNotNull { index, result ->
                 if (result.type != SearchResult.TYPE_RESULT) return@mapIndexedNotNull null
-                val context = host.appContext() ?: return@mapIndexedNotNull null
-                val place = result.toLightPlace(result.name.ifBlank { result.getTitle(context) }, index)
-                SearchHit(place, index)
+                val title = result.name.ifBlank {
+                    host.appContext()?.let { context -> result.getTitle(context) }.orEmpty()
+                }
+                SearchHit(result.toLightPlace(title, index), index)
             }
-            Log.d(TAG, "Search results: ${results.size} raw, ${hits.size} places")
             host.updateSnapshot { snapshot ->
-                if (snapshot.search !is SearchState.Searching) snapshot
-                else snapshot.copy(search = SearchState.Results(current.query, hits, complete = false))
+                val query = activeQuery(snapshot.search) ?: return@updateSnapshot snapshot
+                snapshot.copy(search = SearchState.Results(query, hits, complete = false))
             }
         }
 
@@ -186,6 +186,12 @@ internal class SearchController(private val host: SearchHost) {
     private fun nextTimestamp(previous: Long): Long {
         val candidate = System.nanoTime()
         return if (candidate > previous) candidate else previous + 1
+    }
+
+    private fun activeQuery(search: SearchState): String? = when (search) {
+        is SearchState.Searching -> search.query
+        is SearchState.Results -> search.query
+        SearchState.Idle -> null
     }
 
     private fun SearchResult.toLightPlace(title: String, index: Int): LightPlace {

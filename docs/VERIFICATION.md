@@ -10,13 +10,14 @@ $env:JAVA_HOME = 'C:\Program Files\Eclipse Adoptium\jdk-21.0.11.10-hotspot'
 .\gradlew.bat :sdk:client:testDebugUnitTest :maps-backend:testDebugUnitTest :tool:testDebugUnitTest :tool:assembleDebug
 ```
 
-Result: `BUILD SUCCESSFUL`, 227 tests, 0 failures or errors (`sdk:client` 121,
-`maps-backend` 81, `tool` 25).
+Result: `BUILD SUCCESSFUL`, 229 tests, 0 failures or errors (`sdk:client` 121,
+`maps-backend` 83, `tool` 25).
 
 | Suite | Tests | What it covers |
 | --- | --- | --- |
 | `MapsModelsTest` (`maps-backend`) | 18 | Distance and duration formatting, distance-unit conversion/reformatting, native `Distance` unit conversion, route summaries, transit distance/leg formatting, profile cycling, place details, and Light Car command planning including the supported command set |
 | `OfflineRegionControllerTest` (`maps-backend`) | 5 | Downloaded-region removal, blank/World guards, flattening nested downloaded groups into leaf areas, failed/updatable download actions, and hiding terrain-only update notices for current map files |
+| `SearchControllerTest` (`maps-backend`) | 2 | Successive streaming search snapshots update results until completion; stale timestamps and idle state are ignored |
 | `MapsStateSplitTest` (`maps-backend`) | 5 | Narrow snapshot slices carry their fields, and location, guidance, preference, projection or projection-error updates leave unrelated slices unchanged |
 | `CarMapProjectorStatsTest` (`maps-backend`) | 2 | Projection frame/byte/rate/viewport counters, summary output, active-time accumulation and reset between runs |
 | `CarMapPacingTest` (`maps-backend`) | 5 | Navigation, gesture, live-follow and idle frame pacing, pulse deadlines, and the idle-pause grace period for projected map frames |
@@ -400,6 +401,29 @@ SDK debug dependencies. The 32-bit x86 and ARM slices are excluded in
   `:tool:testDebugUnitTest` (25 tests), `:maps-backend:lintDebug` and
   `:tool:lintDebug` passed. Device checks for a fresh download, background
   completion and the West Virginia listing remain outstanding.
+
+### Bug-fix pass
+
+- Streaming place search now accepts every successive result snapshot for the active query instead of dropping updates after the first one; stale response timestamps and an idle search state are ignored.
+- Navigation cleanup no longer runs twice when a native cancel callback and the explicit stop path both finish guidance, and a failed navigation start preserves the captured route steps on the planning screen.
+- The download foreground service clears its foreground notification and wake lock in `onDestroy`, and downloaded-region rows distinguish partly downloaded groups from fully available regions.
+- The inline navigation map stays off when Light Car owns the projected surface, avoiding an empty map pane on the phone.
+- Route-probe haversine math clamps its intermediate value to avoid NaN distances on floating-point edge cases.
+- Verification: `:maps-backend:testDebugUnitTest` (83 tests),
+  `:tool:testDebugUnitTest` (25 tests), `:maps-backend:lintDebug` and
+  `:tool:lintDebug` passed. No release build was run for this pass.
+
+### Map surface handoff after navigation cancel
+
+- The process-wide MapView is no longer recreated when moving between the Home
+  screen and the Map screen. The host holder waits for the previous
+  SurfaceView's `surfaceDestroyed` callback before attaching the MapView to the
+  next container, so only one GPU swap chain is live at a time. This targets the
+  Adreno `IOCTL_KGSL_GPU_COMMAND failed, errno 35` deadlock that left the map
+  black after cancelling navigation and reopening the map.
+- Verification: backend/tool unit tests (83 + 25) and lint passed. On-device
+  reproduction of the cancel-navigation and reopen-map sequence remains to be
+  checked.
 
 ## Manifest and APK contents
 
