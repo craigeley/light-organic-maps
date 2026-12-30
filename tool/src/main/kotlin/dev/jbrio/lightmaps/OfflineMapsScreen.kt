@@ -16,6 +16,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
@@ -24,6 +26,7 @@ import com.thelightphone.sdk.SealedLightActivity
 import com.thelightphone.sdk.SimpleLightScreen
 import com.thelightphone.sdk.textentry.LightTextEditResult
 import com.thelightphone.sdk.ui.LightBarButton
+import com.thelightphone.sdk.ui.LightBottomBar
 import com.thelightphone.sdk.ui.LightIcons
 import com.thelightphone.sdk.ui.LightText
 import com.thelightphone.sdk.ui.LightTextVariant
@@ -40,6 +43,8 @@ import dev.jbrio.lightmaps.backend.RegionOption
 import dev.jbrio.lightmaps.backend.formatBytes
 
 class OfflineMapsScreen(sealedActivity: SealedLightActivity) : SimpleLightScreen<Unit>(sealedActivity) {
+    private var pendingRemoval by mutableStateOf<OfflineRegion?>(null)
+
     private fun findRegion(initial: String) {
         editText(
             title = "FIND A REGION",
@@ -57,6 +62,10 @@ class OfflineMapsScreen(sealedActivity: SealedLightActivity) : SimpleLightScreen
     }
 
     override fun goBack(result: Unit?) {
+        if (pendingRemoval != null) {
+            pendingRemoval = null
+            return
+        }
         if (isSearching(OrganicMapsBackend.offlineState.value)) {
             OrganicMapsBackend.clearRegionSearch()
             return
@@ -70,12 +79,30 @@ class OfflineMapsScreen(sealedActivity: SealedLightActivity) : SimpleLightScreen
         val offline by OrganicMapsBackend.offlineState.collectAsState()
         val projection by OrganicMapsBackend.projection.collectAsState()
         val inSearch = isSearching(offline)
+        val removing = pendingRemoval
 
         LaunchedEffect(Unit) {
             OrganicMapsBackend.refreshOffline()
         }
 
+        LaunchedEffect(removing?.id, offline.downloaded) {
+            if (removing != null && offline.downloaded.none { it.id == removing.id }) {
+                pendingRemoval = null
+            }
+        }
+
         LightTheme(colors = themeColors) {
+            if (removing != null) {
+                RemoveRegionConfirmation(
+                    region = removing,
+                    onCancel = { pendingRemoval = null },
+                    onRemove = {
+                        pendingRemoval = null
+                        OrganicMapsBackend.deleteRegion(removing.id)
+                    },
+                )
+                return@LightTheme
+            }
             Column(
                 modifier = Modifier
                     .fillMaxSize()
@@ -103,7 +130,11 @@ class OfflineMapsScreen(sealedActivity: SealedLightActivity) : SimpleLightScreen
                     item(key = "top-space") {
                         Spacer(Modifier.height(0.25f.verticalGridUnitsAsDp()))
                     }
-                    if (inSearch) RegionResults(offline) else DownloadedRegions(offline)
+                    if (inSearch) {
+                        RegionResults(offline)
+                    } else {
+                        DownloadedRegions(offline, onRemove = { pendingRemoval = it })
+                    }
                     item(key = "bottom-space") {
                         Spacer(Modifier.height(0.8f.verticalGridUnitsAsDp()))
                     }
@@ -113,10 +144,62 @@ class OfflineMapsScreen(sealedActivity: SealedLightActivity) : SimpleLightScreen
     }
 }
 
+@Composable
+private fun RemoveRegionConfirmation(
+    region: OfflineRegion,
+    onCancel: () -> Unit,
+    onRemove: () -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(LightThemeTokens.colors.background),
+    ) {
+        DirectionsTopBar(
+            leftButton = LightBarButton.LightIcon(
+                icon = LightIcons.BACK,
+                onClick = onCancel,
+                contentDescription = "Back",
+            ),
+            centerTitle = "Remove map",
+        )
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .padding(horizontal = 2f.gridUnitsAsDp()),
+            contentAlignment = Alignment.Center,
+        ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                LightText(
+                    text = "Remove ${region.name}?",
+                    variant = LightTextVariant.Heading,
+                    align = androidx.compose.ui.text.style.TextAlign.Center,
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                LightText(
+                    text = "Offline maps for this area will be removed from your phone.",
+                    variant = LightTextVariant.Paragraph,
+                    lighten = true,
+                    align = androidx.compose.ui.text.style.TextAlign.Center,
+                    modifier = Modifier.padding(top = 0.35f.verticalGridUnitsAsDp()),
+                )
+            }
+        }
+        LightBottomBar(
+            items = listOf(
+                LightBarButton.Text(text = "CANCEL", onClick = onCancel),
+                LightBarButton.Text(text = "REMOVE", onClick = onRemove),
+            ),
+        )
+    }
+}
+
 private fun isSearching(offline: OfflineState): Boolean =
     offline.query.isNotBlank() || offline.searching || offline.searched || offline.matches.isNotEmpty()
 
-private fun LazyListScope.DownloadedRegions(offline: OfflineState) {
+private fun LazyListScope.DownloadedRegions(offline: OfflineState, onRemove: (OfflineRegion) -> Unit) {
     if (offline.downloaded.isEmpty()) {
         item(key = "downloaded-empty") {
             LightText(
@@ -128,12 +211,12 @@ private fun LazyListScope.DownloadedRegions(offline: OfflineState) {
         return
     }
     items(offline.downloaded, key = { region -> region.id }) { region ->
-        DownloadedRegionRow(region)
+        DownloadedRegionRow(region, onRemove = { onRemove(region) })
     }
 }
 
 @Composable
-private fun DownloadedRegionRow(region: OfflineRegion) {
+private fun DownloadedRegionRow(region: OfflineRegion, onRemove: () -> Unit) {
     val status = when (region.status) {
         5 -> "Update available"
         6 -> "Offline"
@@ -143,13 +226,19 @@ private fun DownloadedRegionRow(region: OfflineRegion) {
         add(status)
         formatBytes(region.sizeBytes).takeIf { it.isNotBlank() }?.let(::add)
     }
+    val installed = (region.status == 5 || region.status == 6) && !region.id.startsWith("World")
     DirectionsListRow(
         title = region.name,
         details = details,
         trailing = if (region.status == 5) "Update" else "",
-        onClick = if (region.status == 5) {
-            { OrganicMapsBackend.downloadRegion(region.id) }
-        } else null,
+        trailingIcon = if (installed) LightIcons.DELETE else null,
+        trailingDescription = if (installed) "Remove ${region.name}" else "",
+        onTrailingClick = if (installed) onRemove else null,
+        onClick = when {
+            region.status == 5 -> { { OrganicMapsBackend.downloadRegion(region.id) } }
+            installed -> onRemove
+            else -> null
+        },
     )
 }
 

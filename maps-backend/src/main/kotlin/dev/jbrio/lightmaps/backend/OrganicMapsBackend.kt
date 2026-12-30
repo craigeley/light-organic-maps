@@ -586,6 +586,8 @@ object OrganicMapsBackend {
 
     fun cancelRegionDownload(regionId: String) = offlineRegions.cancelRegionDownload(regionId)
 
+    fun deleteRegion(regionId: String) = offlineRegions.deleteRegion(regionId)
+
     // -------------------------------------------------------------- car input
 
     /**

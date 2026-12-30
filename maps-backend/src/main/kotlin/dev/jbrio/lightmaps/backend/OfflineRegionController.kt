@@ -23,8 +23,14 @@ internal interface OfflineRegionHost {
  * progress. Download callbacks arrive on the main thread like the rest of the
  * backend.
  */
-internal class OfflineRegionController(private val host: OfflineRegionHost) {
-    private val handler = Handler(Looper.getMainLooper())
+internal class OfflineRegionController(
+    private val host: OfflineRegionHost,
+    private val deleteMap: (String) -> Unit = {
+        MapManager.cancel(it)
+        MapManager.nativeDelete(it)
+    },
+) {
+    private val handler by lazy { Handler(Looper.getMainLooper()) }
     private var regionTimestamp = 0L
     private var storageSlot = -1
     private var timeout: Runnable? = null
@@ -192,6 +198,17 @@ internal class OfflineRegionController(private val host: OfflineRegionHost) {
     fun cancelRegionDownload(regionId: String) {
         runCatching { MapManager.cancel(regionId) }
         refreshAll()
+    }
+
+    fun deleteRegion(regionId: String) {
+        if (regionId.isBlank() || regionId.startsWith("World")) return
+        runCatching { deleteMap(regionId) }
+            .onFailure {
+                Log.w(TAG, "Could not remove downloaded map: ${it.message}")
+                return
+            }
+        refreshAll()
+        host.refreshNavigationInfo()
     }
 
     private fun refreshDownloadedRegions() {

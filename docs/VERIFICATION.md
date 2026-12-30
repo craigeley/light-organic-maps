@@ -10,12 +10,13 @@ $env:JAVA_HOME = 'C:\Program Files\Eclipse Adoptium\jdk-21.0.11.10-hotspot'
 .\gradlew.bat :sdk:client:testDebugUnitTest :maps-backend:testDebugUnitTest :tool:testDebugUnitTest :tool:assembleDebug
 ```
 
-Result: `BUILD SUCCESSFUL`, 222 tests, 0 failures or errors (`sdk:client` 121,
-`maps-backend` 76, `tool` 25).
+Result: `BUILD SUCCESSFUL`, 224 tests, 0 failures or errors (`sdk:client` 121,
+`maps-backend` 78, `tool` 25).
 
 | Suite | Tests | What it covers |
 | --- | --- | --- |
 | `MapsModelsTest` (`maps-backend`) | 18 | Distance and duration formatting, distance-unit conversion/reformatting, native `Distance` unit conversion, route summaries, transit distance/leg formatting, profile cycling, place details, and Light Car command planning including the supported command set |
+| `OfflineRegionControllerTest` (`maps-backend`) | 2 | Downloaded-region removal delegates to the native map manager and refreshes navigation; blank IDs and bundled World maps are ignored |
 | `MapsStateSplitTest` (`maps-backend`) | 5 | Narrow snapshot slices carry their fields, and location, guidance, preference, projection or projection-error updates leave unrelated slices unchanged |
 | `CarMapProjectorStatsTest` (`maps-backend`) | 2 | Projection frame/byte/rate/viewport counters, summary output, active-time accumulation and reset between runs |
 | `CarMapPacingTest` (`maps-backend`) | 5 | Navigation, gesture, live-follow and idle frame pacing, pulse deadlines, and the idle-pause grace period for projected map frames |
@@ -335,6 +336,19 @@ SDK debug dependencies. The 32-bit x86 and ARM slices are excluded in
   longer-route probe was not re-run on the device because moving auto-start
   routes now take the fast path; sampler changes are covered by unit tests.
 
+### Offline region removal
+
+- Downloaded regions can be removed from the Offline maps page. Installed
+  regions show a delete icon; tapping it, or an up-to-date region row, opens a
+  confirmation page with `CANCEL` and `REMOVE`. Updatable regions keep row-tap
+  updates and also show the delete icon. Removing cancels any queued work,
+  deletes the region through the Organic Maps map manager, and refreshes the
+  downloaded list and navigation info. Bundled World maps are excluded.
+- Verification: `:maps-backend:testDebugUnitTest` (78 tests),
+  `:tool:testDebugUnitTest` (25 tests), `:maps-backend:lintDebug` and
+  `:tool:lintDebug` passed. Device removal of a downloaded region remains to be
+  checked.
+
 ## Manifest and APK contents
 
 Check the generated Light Car endpoint in the built APK:
@@ -387,7 +401,9 @@ Phone:
    `Mode of Transportation`, and the Settings / `START` / Map bar.
 2. Open the mode page and choose Driving, Transit, Walking or Bicycling. Open
    Settings and visit Offline maps, Recents & favorites, Voice guidance (On / Off), Map
-   tone (Dark / Clear) and About.
+   tone (Dark / Clear) and About. In Offline maps, tap a downloaded region or its
+   delete icon, confirm `REMOVE`, and check that it leaves the downloaded list
+   and can be downloaded again from search.
 3. Tap `To:`, type a place on Light's keyboard and submit. Results should show
    distances; selecting one fills the `To:` field. With a region downloaded
    and no network connection, search and routing should still work.

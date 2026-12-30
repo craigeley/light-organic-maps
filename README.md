@@ -26,8 +26,8 @@ uninstall it before installing this build.
 
 ## Features
 
-- Offline vector maps, place search, region downloads, routing and location
-  through Organic Maps.
+- Offline vector maps, place search, region downloads and removal, routing and
+  location through Organic Maps.
 - Driving, transit, walking and cycling routes. Transit routes list their
   walking and ride legs instead of turn-by-turn guidance.
 - Spoken turn instructions with street names through the phone's Android
@@ -57,7 +57,7 @@ screen.
 | Map | Map canvas with attribution, place or route details, and contextual actions |
 | Search | Light's search keyboard and results with distances |
 | Recents & favorites | Favorite places pinned at the top, then recent destinations with star toggles and Clear |
-| Offline maps | Downloaded regions and region search with download progress |
+| Offline maps | Downloaded regions with removal, and region search with download progress |
 | Settings | Offline maps, Recents & favorites, Voice guidance, Distance units, Map tone and About |
 
 ## Architecture
