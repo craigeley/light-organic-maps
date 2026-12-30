@@ -35,6 +35,7 @@ private const val PERMISSION_REQUEST_CODE = 10101
 internal object LightServiceConnection : ServiceConnection {
 
     private var serviceBinder: IBinder? = null
+    @Volatile
     private var bound = false
     private var binderReady = CompletableDeferred<IBinder>()
     private var token: String = DEFAULT_TOKEN
@@ -43,13 +44,13 @@ internal object LightServiceConnection : ServiceConnection {
     private var serverPackage: String? = null
 
     fun bind(context: Context, serverPackage: String) {
-        appContext = context.applicationContext
         this.serverPackage = serverPackage
         if (bound) return
         val intent = Intent(LightConstants.ACTION_BIND_SDK_SERVICE).apply {
             setPackage(serverPackage)
         }
         bound = context.bindService(intent, this, Context.BIND_AUTO_CREATE)
+        appContext = context.applicationContext
         if (!bound) {
             Log.w(TAG, "bindService returned false — is the server installed?")
         }
@@ -135,6 +136,12 @@ internal object LightServiceConnection : ServiceConnection {
         Log.e(TAG, "LightSdkService returned a null binding")
     }
 
+    /**
+     * Whether binding was tried and there was no service to bind to, e.g. on a phone that isn't
+     * running LightOS. No binder will arrive, so there's nothing to wait for.
+     */
+    val isServerMissing: Boolean get() = appContext != null && !bound
+
     suspend fun awaitBinder(): IBinder = binderReady.await()
 
     fun ensureToken(): LightResult<Unit> {
@@ -165,6 +172,9 @@ suspend fun <TRequest, TResponse> callRemoteServiceMethod(
     body: TRequest,
     timeout: Duration = 5.seconds
 ): LightResult<TResponse> = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+    if (LightServiceConnection.isServerMissing) {
+        return@withContext LightResult.Error(LightResult.ErrorCode.Unknown, "No server to bind to")
+    }
     val token = withTimeoutOrNull(timeout) {
         LightServiceConnection.awaitBinder()
         LightServiceConnection.ensureToken()
@@ -222,7 +232,8 @@ class PermissionRequestLauncher internal constructor(
         scope.launch {
             val result = callRemoteServiceMethod(
                 LightServiceMethod.RequestPermissionComponent,
-                Unit
+                Unit,
+                timeout = 2.seconds, // the user is waiting on a tap; Android's dialog is the fallback
             ).getOrElse {
                 Log.e(TAG, "Error fetching permission request component: $it")
                 requestFromAndroid()
