@@ -77,6 +77,12 @@ android {
         // emulator. Drop the 32-bit and x86 slices pulled in by SDK dependencies.
         jniLibs {
             excludes += listOf("lib/x86/**", "lib/armeabi-v7a/**")
+            // -PlightMaps.phoneOnly=true: arm64 only, with compressed libraries, so
+            // the APK stays under GitHub's 100 MB per-file limit.
+            if (providers.gradleProperty("lightMaps.phoneOnly").orNull == "true") {
+                excludes += "lib/x86_64/**"
+                useLegacyPackaging = true
+            }
         }
     }
 

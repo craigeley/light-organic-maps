@@ -55,7 +55,7 @@ screen.
 | Navigating | Current turn, next two turns, destination, and Map / summary / Steps |
 | Steps | Full turn list ending at the destination |
 | Map | Map canvas with attribution, place or route details, and contextual actions |
-| Search | Light's search keyboard and results with distances |
+| Search | The keyboard selected in Android settings and results with distances |
 | Recents & favorites | Favorite places pinned at the top, then recent destinations with star toggles and Clear |
 | Offline maps | Downloaded leaf areas with removal, and region search with download progress |
 | Settings | Offline maps, Recents & favorites, Voice guidance, Distance units, Map tone and About |
@@ -240,8 +240,9 @@ not be published.
   excluded from Android cloud backup and device-to-device transfer. Favorites
   stay pinned at the top of Recents & favorites, and Clear only clears recents.
 - Logs omit search text, coordinates and guidance instructions.
-- Location access is requested through Light's permission prompt and is
-  optional. A persistent notification is shown while navigation or the Light
+- Location access is optional. It is requested through Light's permission
+  prompt, or Android's own dialog when LightOS refuses the request, and the app
+  honors a grant made in Android settings. A persistent notification is shown while navigation or the Light
   Car map projection is active.
 
 ## Limitations

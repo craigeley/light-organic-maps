@@ -1,5 +1,6 @@
 package com.thelightphone.sdk
 
+import android.Manifest
 import android.app.Activity
 import android.content.ComponentName
 import android.content.Context
@@ -29,10 +30,12 @@ import kotlin.time.Duration.Companion.seconds
 
 private const val TAG = "LightServiceConnection"
 private const val DEFAULT_TOKEN = "no_auth"
+private const val PERMISSION_REQUEST_CODE = 10101
 
 internal object LightServiceConnection : ServiceConnection {
 
     private var serviceBinder: IBinder? = null
+    @Volatile
     private var bound = false
     private var binderReady = CompletableDeferred<IBinder>()
     private var token: String = DEFAULT_TOKEN
@@ -41,13 +44,13 @@ internal object LightServiceConnection : ServiceConnection {
     private var serverPackage: String? = null
 
     fun bind(context: Context, serverPackage: String) {
-        appContext = context.applicationContext
         this.serverPackage = serverPackage
         if (bound) return
         val intent = Intent(LightConstants.ACTION_BIND_SDK_SERVICE).apply {
             setPackage(serverPackage)
         }
         bound = context.bindService(intent, this, Context.BIND_AUTO_CREATE)
+        appContext = context.applicationContext
         if (!bound) {
             Log.w(TAG, "bindService returned false — is the server installed?")
         }
@@ -133,6 +136,12 @@ internal object LightServiceConnection : ServiceConnection {
         Log.e(TAG, "LightSdkService returned a null binding")
     }
 
+    /**
+     * Whether binding was tried and there was no service to bind to, e.g. on a phone that isn't
+     * running LightOS. No binder will arrive, so there's nothing to wait for.
+     */
+    val isServerMissing: Boolean get() = appContext != null && !bound
+
     suspend fun awaitBinder(): IBinder = binderReady.await()
 
     fun ensureToken(): LightResult<Unit> {
@@ -163,6 +172,9 @@ suspend fun <TRequest, TResponse> callRemoteServiceMethod(
     body: TRequest,
     timeout: Duration = 5.seconds
 ): LightResult<TResponse> = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+    if (LightServiceConnection.isServerMissing) {
+        return@withContext LightResult.Error(LightResult.ErrorCode.Unknown, "No server to bind to")
+    }
     val token = withTimeoutOrNull(timeout) {
         LightServiceConnection.awaitBinder()
         LightServiceConnection.ensureToken()
@@ -212,24 +224,47 @@ class PermissionRequestLauncher internal constructor(
     private val scope: CoroutineScope,
     private val permission: String
 ) {
+    /**
+     * Opens Light's permission screen, or Android's own permission dialog when LightOS refuses the
+     * request (e.g. a sideloaded tool it hasn't approved), isn't reachable, or can't show its screen.
+     */
     fun launch() {
         scope.launch {
             val result = callRemoteServiceMethod(
                 LightServiceMethod.RequestPermissionComponent,
-                Unit
+                Unit,
+                timeout = 2.seconds, // the user is waiting on a tap; Android's dialog is the fallback
             ).getOrElse {
                 Log.e(TAG, "Error fetching permission request component: $it")
+                requestFromAndroid()
                 return@launch
             }
             val componentName = ComponentName.unflattenFromString(result.componentName)
-            // we don't actually care about result, going to recheck through the server anyways
-            activity.startActivityForResult(
-                Intent().setComponent(componentName).putExtra(PERMISSION_NAME_KEY, permission),
-                10101
-            )
+            // we don't actually care about the result, callers recheck the permission themselves
+            runCatching {
+                activity.startActivityForResult(
+                    Intent().setComponent(componentName).putExtra(PERMISSION_NAME_KEY, permission),
+                    PERMISSION_REQUEST_CODE
+                )
+            }.onFailure {
+                Log.e(TAG, "Error opening Light's permission screen", it)
+                requestFromAndroid()
+            }
         }
     }
+
+    private fun requestFromAndroid() {
+        activity.requestPermissions(androidPermissionsFor(permission).toTypedArray(), PERMISSION_REQUEST_CODE)
+    }
 }
+
+/** Android 12+ ignores a fine location request that doesn't also ask for coarse location. */
+internal fun androidPermissionsFor(permission: String): List<String> =
+    if (permission == Manifest.permission.ACCESS_FINE_LOCATION) {
+        listOf(permission, Manifest.permission.ACCESS_COARSE_LOCATION)
+    } else {
+        listOf(permission)
+    }
 
 @Composable
 fun rememberPermissionRequestLauncher(
