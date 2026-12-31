@@ -201,7 +201,7 @@ private fun normalizeNavigationTitle(title: String): String =
     title.trim().lowercase().replace(Regex("\\s+"), " ")
 
 internal fun currentClockText(): String =
-    SimpleDateFormat("HH:mm", Locale.US).format(Date())
+    SimpleDateFormat("h:mm", Locale.US).format(Date())
 
 /**
  * The native Directions screens have a status-row-like top line: a large
